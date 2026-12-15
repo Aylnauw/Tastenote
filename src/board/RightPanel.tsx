@@ -8,6 +8,8 @@ export type RightPanelProps = {
   view: InspectorView;
   /** Changes a memo, text, shape or pen stroke's color, line or size. */
   onStyle: (id: string, patch: StylePatch) => void;
+  /** Style rows for the selected arrows. */
+  arrows?: ReactNode;
   /** What Claude did: to the selected item, or lately to the board. Last in the panel. */
   claude?: ReactNode;
   /** The selected card's Steal / Skip pins. */
@@ -16,7 +18,7 @@ export type RightPanelProps = {
   pages?: ReactNode;
 };
 
-export function RightPanel({ view, onStyle, claude, pins, pages }: RightPanelProps) {
+export function RightPanel({ view, onStyle, arrows, claude, pins, pages }: RightPanelProps) {
   if (view.kind === "summary") {
     return (
       <aside className="right">
@@ -36,6 +38,7 @@ export function RightPanel({ view, onStyle, claude, pins, pages }: RightPanelPro
     return (
       <aside className="right">
         <div className="insp-kicker">{view.ids.length} selected</div>
+        {arrows}
       </aside>
     );
   }
@@ -46,6 +49,7 @@ export function RightPanel({ view, onStyle, claude, pins, pages }: RightPanelPro
         {/* A memo or comment shows its whole text here (up to eight lines); the canvas may cut it. */}
         <div className={view.node?.type === "memo" || view.type === "Comment" ? "insp-name is-text" : "insp-name"}>{view.label}</div>
         {view.node && <StyleControls node={view.node} onStyle={onStyle} />}
+        {arrows}
         {claude}
       </aside>
     );

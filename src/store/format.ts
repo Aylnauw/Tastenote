@@ -6,7 +6,8 @@ import { FRONT_KEYS, knownKeyOf, parseMd, stringifyMd, titleLine, type Front } f
 import { type ClaudeMark, readMark } from "./changes";
 import { isObj } from "./merge";
 import { mergePins, samePins } from "./pins";
-import type { BoardNode, CommentData, Reply, FrameData, InboxItem, InkData, ItemStyle, MediaData, MemoData } from "../board/types";
+import type { ArrowStyle, BoardNode, CommentData, Reply, FrameData, InboxItem, InkData, ItemStyle, MediaData, MemoData } from "../board/types";
+import { readArrowStyle } from "../board/model/arrowStyle";
 import { readStyle } from "../board/model/edit";
 import { accessOf } from "./wiki";
 import { savedFor } from "./savedFiles";
@@ -34,7 +35,7 @@ export type FileNode =
   | (FileBase & { type: "frame"; data: { title: string } })
   | (FileBase & { type: "page"; data: { page: string } })
   | (FileBase & { type: "ink"; data: { points: number[]; vw: number; vh: number } & Pick<ItemStyle, "ink" | "width"> });
-export type FileEdge = { id: string; source: string; target: string; sourceHandle: string | null; targetHandle: string | null; claude?: ClaudeMark };
+export type FileEdge = { id: string; source: string; target: string; sourceHandle: string | null; targetHandle: string | null; claude?: ClaudeMark } & ArrowStyle;
 export type BoardFile = { version: 1; nodes: FileNode[]; edges: FileEdge[] };
 
 const COMMENT_Z = 1000;
@@ -180,6 +181,7 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
       target: e.target,
       sourceHandle: e.sourceHandle ?? null,
       targetHandle: e.targetHandle ?? null,
+      ...readArrowStyle(e.data),
       ...(e.data?.claude ? { claude: e.data.claude as ClaudeMark } : {}),
     }));
   return { board: { version: 1, nodes: out, edges: fileEdges }, md, read };
@@ -434,6 +436,7 @@ function readEdge(raw: unknown): Edge | null {
   const { id, source, target } = raw;
   const claude = readMark(raw.claude);
   if (typeof id !== "string" || typeof source !== "string" || typeof target !== "string" || source === target) return null;
+  const data = { ...readArrowStyle(raw), ...(claude ? { claude } : {}) };
   return {
     id,
     source,
@@ -441,7 +444,7 @@ function readEdge(raw: unknown): Edge | null {
     sourceHandle: typeof raw.sourceHandle === "string" ? raw.sourceHandle : null,
     targetHandle: typeof raw.targetHandle === "string" ? raw.targetHandle : null,
     type: "elbow",
-    ...(claude ? { data: { claude } } : {}),
+    ...(Object.keys(data).length > 0 ? { data } : {}),
   };
 }
 

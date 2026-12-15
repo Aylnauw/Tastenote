@@ -73,7 +73,11 @@ function show(state: BoardState, ours: BoardFile, target: BoardFile, build: Buil
   const [eNow, eWant, eCur] = [index(ours.edges), index(target.edges), new Map(state.edges.map((e) => [e.id, e]))];
   const edges = built.edges.map((e) => {
     const c = eCur.get(e.id);
-    return c && same(eNow.get(e.id), eWant.get(e.id)) ? c : c ? { ...c, ...e } : e;
+    if (!c) return e;
+    if (same(eNow.get(e.id), eWant.get(e.id))) return c;
+    // `e` has no data when its style was taken away: the old style must not stay.
+    const { data: _old, ...rest } = c;
+    return { ...rest, ...e };
   });
   edges.push(...state.edges.filter((e) => isCopying.has(e.source) || isCopying.has(e.target)));
   return { nodes: sameItems(state.nodes, nodes), edges: sameItems(state.edges, edges) };

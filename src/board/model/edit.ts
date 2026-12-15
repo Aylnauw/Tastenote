@@ -1,5 +1,6 @@
 import type { Connection, Edge, XYPosition } from "@xyflow/react";
 import { INK_COLORS, type BoardNode, type InkColor, type ItemStyle, type MediaData, type MemoColor, type MemoData, type MemoLook, type StrokeWidth, type TextSize } from "../types";
+import { readArrowStyle, sharedLook } from "./arrowStyle";
 import { sortParentsFirst } from "./frames";
 import { newId } from "./ids";
 import { nodeRect } from "./rects";
@@ -41,12 +42,13 @@ export function resizeMediaFrom(
   };
 }
 
-/** Adds an elbow edge. Self-links, comments and a repeated pair (either direction) return `edges` unchanged. */
+/** Adds an arrow, in the look the board's arrows share. Self-links, comments and a repeated pair (either direction) return `edges` unchanged. */
 export function connectEdge(nodes: BoardNode[], edges: Edge[], c: Connection): Edge[] {
   if (c.source === c.target) return edges;
   const type = (id: string) => nodes.find((n) => n.id === id)?.type;
   if (type(c.source) === "comment" || type(c.target) === "comment") return edges;
   if (edges.some((e) => (e.source === c.source && e.target === c.target) || (e.source === c.target && e.target === c.source))) return edges;
+  const style = readArrowStyle(sharedLook(edges));
   const edge: Edge = {
     id: `e-${c.source}-${c.sourceHandle}-${c.target}-${c.targetHandle}`,
     type: "elbow",
@@ -54,6 +56,7 @@ export function connectEdge(nodes: BoardNode[], edges: Edge[], c: Connection): E
     target: c.target,
     sourceHandle: c.sourceHandle,
     targetHandle: c.targetHandle,
+    ...(Object.keys(style).length > 0 ? { data: style } : {}),
   };
   return [...edges, edge];
 }

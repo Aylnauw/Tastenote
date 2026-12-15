@@ -58,7 +58,7 @@ Please add a test for a bug you fix. It should fail without the fix.
 - Never lose what the user wrote. Other programs and Claude edit the same files, so saves merge and take a lock.
 - The user's original files are never changed.
 - Claude cannot make, change or delete pins.
-- Nothing is sent anywhere unless the user asks for it.
+- Nothing is sent anywhere unless the user asks for it. One exception: the page of a link card without a picture is loaded once per run for its picture and title.
 
 ## Pull requests
 

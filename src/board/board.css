@@ -136,6 +136,9 @@ aside.left { background: var(--side); border-right: 1px solid #262626; padding: 
 .card:not(.card-link).is-selected .cap { display: none; }
 .fno { left: 8px; bottom: 8px; font: 500 11.5px -apple-system, sans-serif; font-variant-numeric: tabular-nums; color: var(--fg); background: rgba(24,24,24,.82); padding: 4px 8px; border-radius: 6px; }
 .fno .play { border-left-color: var(--fg); }
+.player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+.fno.is-stop { left: auto; bottom: auto; right: 8px; top: 8px; padding: 5px; }
+.fno.is-stop .ic { width: 13px; height: 13px; }
 /* On-card playback: the original video over the picture, and a thin timeline under a selected card. */
 .video-layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .scrub { position: absolute; left: 0; top: calc(100% + 4px); width: 100%; height: 16px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
@@ -222,8 +225,13 @@ aside.left { background: var(--side); border-right: 1px solid #262626; padding: 
 .frame::before { content: ""; position: absolute; inset: -6px; pointer-events: auto; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 12px 12px, 12px calc(100% - 12px), calc(100% - 12px) calc(100% - 12px), calc(100% - 12px) 12px, 12px 12px); }
 .frame-draft { position: fixed; z-index: 20; pointer-events: none; border: 1px solid var(--sel); background: transparent; }
 
-.edge { fill: none; stroke: var(--wire); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.edge.is-selected { stroke: var(--sel); }
+.edge { --ew: 3px; fill: none; stroke: var(--ink, var(--wire)); stroke-width: var(--ew); stroke-linecap: round; stroke-linejoin: round; }
+.edge.w-thin { --ew: 1.75px; } .edge.w-thick { --ew: 5px; }
+.edge.d-dashed { stroke-dasharray: calc(var(--ew) * 3) calc(var(--ew) * 2.6); }
+.edge.d-dotted { stroke-dasharray: .1px calc(var(--ew) * 2.4); }
+.arrow-head { fill: none; stroke: var(--ink, var(--wire)); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.edge-halo { fill: none; stroke: var(--sel); stroke-width: 9px; stroke-linecap: round; stroke-linejoin: round; opacity: .6; pointer-events: none; }
+.edge-halo.w-thin { stroke-width: 7px; } .edge-halo.w-thick { stroke-width: 11px; }
 .edge-handle { fill: #fff; stroke: var(--sel); stroke-width: 1.5px; pointer-events: none; }
 
 /* Selection outline for memo, comment and frame; the memo's outline rotates with it, so it sits outside the tilted box. */
@@ -610,6 +618,7 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .seg > button.on { color: var(--fg); }
 .seg > .slide-thumb { background: var(--chip); }
 .seg .line { width: 16px; border-radius: 2px; background: currentColor; }
+.seg svg { width: 26px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Tooltip (TooltipLayer): name and shortcut key, quick to appear, instant between neighbours. */
 .tip { position: fixed; z-index: 60; pointer-events: none; display: flex; align-items: center; gap: 8px; max-width: 280px; padding: 5px 8px; border-radius: 7px; background: var(--menu); border: 1px solid var(--menu-edge); box-shadow: 0 8px 24px rgba(0,0,0,.35); color: var(--fg); font-size: 12px; line-height: 16px; white-space: nowrap; transform: translate(-50%, -100%); animation: tip-in .12s cubic-bezier(.22, 1, .36, 1); }

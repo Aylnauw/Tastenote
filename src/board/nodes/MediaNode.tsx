@@ -1,13 +1,14 @@
 import { useContext, useState } from "react";
 import { type Node, type NodeProps, useReactFlow } from "@xyflow/react";
 import { AudioCard } from "../../audio/AudioCard";
-import { fitAspect } from "../../ingest/place";
+import { fitAspect, stepAside } from "../../ingest/place";
 import { PlaybackContext } from "../../video/PlaybackContext";
 import { badgeText, frameOf, sameFrame } from "../../video/playback";
 import { saveFrameFit, StillContext } from "../../video/stills";
 import { Scrub, VideoLayer } from "../../video/VideoLayer";
 import { siteOf } from "../../web/address";
 import { titleOf } from "../../web/pageCard";
+import { playerOf } from "../../web/sites";
 import { SavedContext } from "../../web/saved";
 import { ClaudeBadge } from "../ClaudeMark";
 import { thumbSize } from "../geometry";
@@ -25,6 +26,9 @@ const CORNERS: Corner[] = ["tl", "tr", "bl", "br"];
 export function MediaNode({ id, data, selected }: NodeProps<Node<MediaData, "media">>) {
   const [failed, setFailed] = useState(false);
   const { w, h } = thumbSize(data);
+  // A YouTube card plays where it is. Its site is asked for nothing until Play is pressed.
+  const [player, setPlayer] = useState(false);
+  const embed = data.kind === "Link" && data.src && data.source ? playerOf(data.source) : null;
   const isLink = data.kind === "Link";
   const copying = !!data.copying;
   // A link without a picture is only its footer line: no grey box above it.
@@ -97,7 +101,7 @@ export function MediaNode({ id, data, selected }: NodeProps<Node<MediaData, "med
     if (!data.fit && (!own || (data.px?.w === w && data.px?.h === h))) return;
     setNodes((ns) => ns.map((n) => {
       if (n.id !== id || n.type !== "media") return n;
-      const fitted = fitAspect(n, w, h) as typeof n;
+      const fitted = stepAside(ns, n, fitAspect(n, w, h)) as typeof n;
       return own ? { ...fitted, data: { ...fitted.data, px: { w, h } } } : fitted;
     }));
   };
@@ -112,6 +116,12 @@ export function MediaNode({ id, data, selected }: NodeProps<Node<MediaData, "med
         {!bare && !audio && <div className={data.missing ? "thumb is-missing" : "thumb"} style={{ width: w, height: h, background: failed ? "#2A2A2A" : undefined }}>
           {copying ? <span className="copying-label">Copying</span> : data.missing ? <span className="missing-label">Missing</span> : !failed && <img src={data.src} alt="" draggable={false} onLoad={onLoad} onError={() => setFailed(true)} />}
           {withVideo && data.play && <VideoLayer id={id} play={data.play} poster={data.src} still={pinning || aiming} onTime={(t, duration) => setShown({ t, duration, seen: true })} onSize={(w, h) => setVideoSize({ w, h })} />}
+          {embed && player && <iframe className="player nodrag nopan" src={embed} title={titleOf(data.mdText) ?? "YouTube"} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" />}
+          {embed && (
+            <button type="button" className={player ? "fno is-stop nodrag nopan" : "fno nodrag nopan"} aria-label={player ? "Stop the video" : "Play the video"} onClick={(e) => { e.stopPropagation(); setPlayer(!player); }} onDoubleClick={(e) => e.stopPropagation()}>
+              {player ? <Icon name="close" /> : <><i className="play" />Play</>}
+            </button>
+          )}
           {grab && (
             <button
               type="button"

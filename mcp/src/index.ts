@@ -30,7 +30,7 @@ async function reply(f: () => Promise<Content[]>, what = "읽기 실패") {
 }
 const describe = (name: string) => TOOLS.find((t) => t.name === name)!.description;
 
-const server = new McpServer({ name: "tastenote", version: "1.1.0" });
+const server = new McpServer({ name: "tastenote", version: "1.1.1" });
 // Arguments that several tools take.
 const board = z.string().describe("Board folder name");
 const card = { board, file: z.string().describe("Card file name as returned by get_board") };

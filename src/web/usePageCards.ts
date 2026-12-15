@@ -1,4 +1,5 @@
-// A link just pasted or dropped: its page is loaded out of sight for the card's picture and title.
+// Links without a picture, pasted now or saved before: their pages are loaded out of sight, one at a
+// time, for the card's picture and title. A page that does not load is tried again the next time the app starts.
 
 import { useEffect, useRef } from "react";
 import type { Cards } from "../store/sync";
@@ -7,6 +8,11 @@ import type { BoardFs } from "../store/fs";
 import { isHttpUrl } from "../ingest/rules";
 import { webHost } from "./host";
 import { withTitle, withTitleLine } from "./pageCard";
+
+/** Links tried since the app started, as "board/file". */
+const tried = new Set<string>();
+/** The panel gives this card its picture: its page is not loaded a second time. */
+export const picturedByPanel = (board: string, file: string) => void tried.add(`${board}/${file}`);
 
 /** The cards change for the link whose md is `file`. */
 export const onCard = (file: string, f: (d: MediaData) => MediaData): Cards => (s) => {
@@ -45,9 +51,11 @@ export function usePageCards(fs: BoardFs | null, board: string, nodes: BoardNode
     const host = webHost();
     if (!host || !fs) return;
     for (const n of nodes) {
-      if (n.type !== "media" || !n.data.fetch) continue;
-      const { file, source } = n.data;
+      if (n.type !== "media" || n.data.kind !== "Link") continue;
+      const { file, source, fetch, src, missing } = n.data;
       if (!source || !isHttpUrl(source) || busy.current.has(file)) continue;
+      if (!fetch && (src || missing || tried.has(`${board}/${file}`))) continue;
+      tried.add(`${board}/${file}`);
       busy.current.add(file);
       void host
         .card(source, board, file)

@@ -130,6 +130,23 @@ export function placeIncoming(
 }
 
 const GAP = 24;
+/** A page card's title and site, under its picture. */
+const CAPTION = 76;
+
+/**
+ * `fitted`: the page card `was` after it took its picture's shape. It steps aside when it would now
+ * cover a card it did not touch before; one put on top of another by hand stays where it is.
+ */
+export function stepAside(nodes: BoardNode[], was: BoardNode, fitted: BoardNode): BoardNode {
+  if (fitted.type !== "media" || fitted.data.kind !== "Link" || fitted === was || fitted.parentId) return fitted;
+  const others = nodes.filter((n) => n.id !== was.id && !n.parentId && !n.hidden && n.type !== "frame").map((n) => ({ n, r: nodeRect(nodes, n.id) }));
+  const hits = (a: { x: number; y: number; w: number; h: number }) => new Set(others.filter(({ r }) => a.x < r.x + r.w && r.x < a.x + a.w && a.y < r.y + r.h && r.y < a.y + a.h).map(({ n }) => n.id));
+  const size = { w: fitted.data.tw, h: Math.round(fitted.data.tw * fitted.data.ar) + CAPTION };
+  // Until its picture came it was only a title and a site high.
+  const before = hits({ ...was.position, w: was.type === "media" ? was.data.tw : 0, h: CAPTION });
+  if ([...hits({ ...fitted.position, ...size })].every((id) => before.has(id))) return fitted;
+  return { ...fitted, position: freeSpot(others.map(({ n }) => n), { ...fitted.position, ...size }) };
+}
 
 /** `r` moved by the smallest step on a ring around it so it overlaps no top-level node (with a 24px gap). */
 export function freeSpot(nodes: BoardNode[], r: { x: number; y: number; w: number; h: number }, rings = 60): { x: number; y: number } {
@@ -215,6 +232,9 @@ export function dropCopying(nodes: BoardNode[], token: string): BoardNode[] {
   return nodes.some(has) ? nodes.filter((n) => !has(n)) : nodes;
 }
 
+/** A web page's card is read, not only looked at: one width, as tall as its picture. */
+export const PAGE_W = 320;
+
 /**
  * A newly placed card (`fit`) takes the aspect of its loaded picture (`w`×`h`): long side 280, same
  * centre. Once only; a card without the flag (loaded, demo, resized by hand) is returned as it is.
@@ -224,6 +244,8 @@ export function fitAspect(node: BoardNode, w: number, h: number): BoardNode {
   const { fit: _f, ...data } = node.data;
   if (!(w > 0 && h > 0)) return { ...node, data };
   const ar = h / w;
+  // Its top stays: a page grows down, away from the card its arrow comes from.
+  if (data.kind === "Link") return { ...node, position: { x: node.position.x + (data.tw - PAGE_W) / 2, y: node.position.y }, data: { ...data, tw: PAGE_W, ar } };
   const tw = ar > 1 ? Math.round(LONG_SIDE / ar) : LONG_SIDE;
   const dx = (data.tw - tw) / 2;
   const dy = (Math.round(data.tw * data.ar) - Math.round(tw * ar)) / 2;

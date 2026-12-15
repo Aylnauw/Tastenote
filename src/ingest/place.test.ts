@@ -3,7 +3,7 @@ import type { Node } from "@xyflow/react";
 import type { BoardNode, MediaData } from "../board/types";
 import { toFiles } from "../store/format";
 import type { Edge } from "@xyflow/react";
-import { copyingIds, dropCopying, dropEdgesOf, fillCopied, fitAspect, placeCopying, placeIncoming, withPreview, type Incoming } from "./place";
+import { copyingIds, dropCopying, dropEdgesOf, fillCopied, fitAspect, placeCopying, placeIncoming, stepAside, withPreview, type Incoming } from "./place";
 
 const opts = { fileUrl: (f: string) => `asset://${f}`, taken: new Set<string>(), now: new Date(2026, 11, 9, 12) };
 const file = (f: string, kind: MediaData["kind"] = "Image", extra: Partial<Incoming> = {}): Incoming =>
@@ -135,6 +135,21 @@ test("fitAspect: source aspect, same width and centre, once", () => {
   expect(out.position.y + h / 2).toBeCloseTo(100, 0);
   // Done once: a second load changes nothing.
   expect(fitAspect(out, 1600, 1000)).toBe(out);
+});
+
+test("a page card that grows steps aside for a card it did not touch, and stays on one it was put on", () => {
+  const link = (id: string, x: number, y: number, extra: Partial<MediaData> = {}): BoardNode => ({ id, type: "media", position: { x, y }, data: { kind: "Link", name: id, file: `${id}.md`, src: "", tw: 280, ar: 0.75, verdict: null, ...extra } });
+  const a = link("a", 0, 0, { fit: true });
+  const grown = fitAspect(a, 100, 135);
+  expect(media(grown).data.tw).toBe(320);
+  const free = [a, link("b", 900, 0)];
+  expect(stepAside(free, a, grown)).toBe(grown);
+  const near = [a, link("b", 0, 260)];
+  const moved = stepAside(near, a, grown);
+  const clear = moved.position.x + 320 <= 0 || moved.position.x >= 280 || moved.position.y + 432 <= 260 || moved.position.y >= 470;
+  expect(clear).toBe(true);
+  const on = [a, link("b", 40, 30)];
+  expect(stepAside(on, a, grown)).toBe(grown);
 });
 
 test("fitAspect leaves cards without the flag alone (loaded, demo, resized)", () => {

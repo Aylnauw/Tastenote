@@ -1,21 +1,20 @@
-import { BaseEdge, getSmoothStepPath, type ConnectionLineComponentProps, type EdgeProps } from "@xyflow/react";
+import { BaseEdge, getBezierPath, getSmoothStepPath, getStraightPath, type ConnectionLineComponentProps, type EdgeProps } from "@xyflow/react";
+import { arrowLook } from "../model/arrowStyle";
+import { INK_COLORS, STROKE_WIDTHS, type ArrowPath, type InkColor, type StrokeWidth } from "../types";
 
-export const ARROW_ID = "tn-arrow";
-export const ARROW_SEL_ID = "tn-arrow-sel";
+const arrowId = (color: InkColor, weight: StrokeWidth) => `tn-arrow-${color}-${weight}`;
+const HEAD_PX = { thin: 10, medium: 14, thick: 21 } as const;
 
-const Arrow = ({ id, color }: { id: string; color: string }) => (
-  <marker id={id} viewBox="0 0 14 14" refX="11" refY="7" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
-    <path d="M4 2.5L11 7L4 11.5" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-  </marker>
-);
-
-// Open arrowhead, same geometry as design/surface.html edgeDefs. Defined once on the canvas.
+// Open arrowheads, same geometry as design/surface.html edgeDefs: one per color and weight. Defined once on the canvas.
 export function EdgeDefs() {
   return (
     <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
       <defs>
-        <Arrow id={ARROW_ID} color="#E4E4E4" />
-        <Arrow id={ARROW_SEL_ID} color="#3B82F6" />
+        {INK_COLORS.flatMap((color) => STROKE_WIDTHS.map((weight) => (
+          <marker key={arrowId(color, weight)} id={arrowId(color, weight)} className={`ink-${color}`} viewBox="0 0 14 14" refX="11" refY="7" markerWidth={HEAD_PX[weight]} markerHeight={HEAD_PX[weight]} markerUnits="userSpaceOnUse" orient="auto">
+            <path className="arrow-head" d="M4 2.5L11 7L4 11.5" />
+          </marker>
+        )))}
       </defs>
     </svg>
   );
@@ -23,11 +22,24 @@ export function EdgeDefs() {
 
 const HANDLE = 9;
 
-export function ElbowEdge({ id, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
-  const [path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 12 });
+type Ends = Pick<EdgeProps, "sourceX" | "sourceY" | "targetX" | "targetY" | "sourcePosition" | "targetPosition">;
+
+function pathOf(kind: ArrowPath, ends: Ends): string {
+  if (kind === "straight") return getStraightPath(ends)[0];
+  if (kind === "curved") return getBezierPath(ends)[0];
+  return getSmoothStepPath({ ...ends, borderRadius: 12 })[0];
+}
+
+/** An arrow between two cards. Its stored type is still "elbow"; `data` says how it looks. */
+export function ElbowEdge({ id, selected, data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition }: EdgeProps) {
+  const look = arrowLook({ data });
+  const path = pathOf(look.path, { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const line = `w-${look.weight}`;
   return (
     <>
-      <BaseEdge id={id} path={path} interactionWidth={28} className={selected ? "edge is-selected" : "edge"} markerEnd={`url(#${selected ? ARROW_SEL_ID : ARROW_ID})`} />
+      {/* Under the line, so a selected arrow still shows the color being picked for it. */}
+      {selected && <path className={`edge-halo ${line}`} d={path} />}
+      <BaseEdge id={id} path={path} interactionWidth={28} className={`edge ink-${look.color} ${line} d-${look.dash}${selected ? " is-selected" : ""}`} markerEnd={`url(#${arrowId(look.color, look.weight)})`} />
       {selected &&
         [[sourceX, sourceY], [targetX, targetY]].map(([x, y], i) => (
           <rect key={i} className="edge-handle" x={x - HANDLE / 2} y={y - HANDLE / 2} width={HANDLE} height={HANDLE} rx={2} />
@@ -36,10 +48,9 @@ export function ElbowEdge({ id, selected, sourceX, sourceY, targetX, targetY, so
   );
 }
 
-/** Live line while dragging a new connector: same path, radius and arrowhead as the finished edge. */
+/** Live line while dragging a new connector: the default arrow. */
 export function ConnectionLine({ fromX, fromY, toX, toY, fromPosition, toPosition }: ConnectionLineComponentProps) {
-  const [path] = getSmoothStepPath({
-    sourceX: fromX, sourceY: fromY, targetX: toX, targetY: toY, sourcePosition: fromPosition, targetPosition: toPosition, borderRadius: 12,
-  });
-  return <path className="edge" d={path} markerEnd={`url(#${ARROW_ID})`} />;
+  const look = arrowLook({});
+  const path = pathOf(look.path, { sourceX: fromX, sourceY: fromY, targetX: toX, targetY: toY, sourcePosition: fromPosition, targetPosition: toPosition });
+  return <path className={`edge w-${look.weight}`} d={path} markerEnd={`url(#${arrowId(look.color, look.weight)})`} />;
 }

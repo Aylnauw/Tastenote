@@ -30,6 +30,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+/// How long a site's own page may take to show what its picture is of, once it has loaded.
+const PART_WAIT: Duration = Duration::from_secs(9);
 /// The page's size when its picture is taken.
 const CARD: (f64, f64) = (1280.0, 800.0);
 /// The picture's width in points (twice as many pixels on a Retina screen).
@@ -382,6 +384,8 @@ pub struct PageState {
     url: String,
     title: String,
     can_back: bool,
+    /// How many pages Back can go: grows when a link is followed, not when a page rewrites its address.
+    depth: usize,
     can_forward: bool,
     loading: bool,
     failed: Option<String>,
@@ -396,6 +400,7 @@ fn state_of(p: &Page) -> PageState {
             url: if failed.is_some() { p.delegate.ivars().wanted.borrow().clone() } else { shown },
             title: p.view.title().map(|s| s.to_string()).unwrap_or_default(),
             can_back: p.view.canGoBack(),
+            depth: p.view.backForwardList().backList().count(),
             can_forward: p.view.canGoForward(),
             loading: p.view.isLoading(),
             failed,
@@ -420,8 +425,19 @@ fn png(image: &NSImage) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
-/// What `view` shows now, as a PNG. `card`: only the top of it, in the shape of a card's picture.
-fn snapshot(app: &AppHandle, pick: fn() -> &'static std::thread::LocalKey<RefCell<Option<Page>>>, card: bool) -> Result<Vec<u8>, String> {
+type Pick = fn() -> &'static std::thread::LocalKey<RefCell<Option<Page>>>;
+
+/// What of a page a picture is of.
+#[derive(Clone, Copy)]
+enum Area {
+    Whole,
+    /// The top, in the shape of a card's picture.
+    Top,
+    Part(Rect),
+}
+
+/// What the view shows now, as a PNG.
+fn snapshot(app: &AppHandle, pick: Pick, area: Area) -> Result<Vec<u8>, String> {
     let (tx, rx) = channel();
     on_main(app, move |mtm, _| {
         pick().with(|p| {
@@ -430,9 +446,13 @@ fn snapshot(app: &AppHandle, pick: fn() -> &'static std::thread::LocalKey<RefCel
             let config = unsafe { WKSnapshotConfiguration::new(mtm) };
             unsafe { config.setSnapshotWidth(Some(&NSNumber::new_f64(PICTURE_W))) };
             let size = page.view.bounds().size;
-            if card && size.height > size.width * CARD.1 / CARD.0 {
-                // A view's own points start at its top left in WebKit.
-                unsafe { config.setRect(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.width, size.width * CARD.1 / CARD.0))) };
+            // A view's own points start at its top left in WebKit.
+            match area {
+                Area::Top if size.height > size.width * CARD.1 / CARD.0 => unsafe {
+                    config.setRect(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.width, size.width * CARD.1 / CARD.0)));
+                },
+                Area::Part(r) => unsafe { config.setRect(NSRect::new(NSPoint::new(r.x, r.y), NSSize::new(r.w, r.h))) },
+                _ => {}
             }
             let done = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
                 let r = match unsafe { image.as_ref() } {
@@ -475,7 +495,7 @@ fn write_picture(board: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
 pub async fn web_picture(app: AppHandle, board: String, file: String, url: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let was = expect_page(&app, &url)?;
-        let picture = snapshot(&app, || &PANEL, true)?;
+        let picture = snapshot(&app, || &PANEL, Area::Top)?;
         still_on(&app, &was)?;
         write_picture(&board, &file, &picture)
     })
@@ -548,7 +568,7 @@ fn expect_page(app: &AppHandle, url: &str) -> Result<OnPage, String> {
 /// The panel's picture for the screen only: what stands where the page was while a menu or dialog is over it.
 #[tauri::command]
 pub async fn web_still(app: AppHandle) -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(move || snapshot(&app, || &PANEL, false).map(tauri::ipc::Response::new))
+    tauri::async_runtime::spawn_blocking(move || snapshot(&app, || &PANEL, Area::Whole).map(tauri::ipc::Response::new))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -556,12 +576,35 @@ pub async fn web_still(app: AppHandle) -> Result<tauri::ipc::Response, String> {
 /// Pictures are taken one at a time.
 static QUEUE: Mutex<()> = Mutex::new(());
 
-fn card_picture(app: &AppHandle, url: String, board: &str, file: &str) -> Result<Option<String>, String> {
-    let _turn = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+/// A site's own page to take the picture from, and what to take of it (src/web/sites.ts).
+#[derive(Deserialize, Clone)]
+pub struct Shot {
+    url: String,
+    w: f64,
+    h: f64,
+    /// The body of an async function: waits for the part to show and returns a `Part` as JSON, or "" when there is none.
+    script: String,
+}
+
+#[derive(Deserialize)]
+struct Part {
+    title: String,
+    rect: Rect,
+}
+
+/// The part's rectangle inside a `w` by `h` view, or `None` when next to nothing of it is there.
+fn inside(r: Rect, w: f64, h: f64) -> Option<Rect> {
+    let (x, y) = (r.x.max(0.0), r.y.max(0.0));
+    let part = Rect { x, y, w: (r.x + r.w).min(w) - x, h: (r.y + r.h).min(h) - y };
+    (part.w >= 40.0 && part.h >= 40.0).then_some(part)
+}
+
+fn card_picture(app: &AppHandle, url: String, shot: Option<Shot>, board: &str, file: &str) -> Result<Option<String>, String> {
     let start = Instant::now();
+    let (url, size) = shot.as_ref().map_or((url, CARD), |s| (s.url.clone(), (s.w.clamp(200.0, 1600.0), s.h.clamp(200.0, 1600.0))));
     on_main(app, move |mtm, app| {
         let content = content(app)?;
-        let page = new_page(mtm, app, false, NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(CARD.0, CARD.1)));
+        let page = new_page(mtm, app, false, NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.0, size.1)));
         // Under the app's own page: drawn, but never seen or clicked.
         content.addSubview_positioned_relativeTo(&page.view, NSWindowOrderingMode::Below, None);
         load(&page.view, &url)?;
@@ -593,17 +636,32 @@ fn card_picture(app: &AppHandle, url: String, board: &str, file: &str) -> Result
             break title;
         }
     };
+    if let Some(s) = shot {
+        let said = run_in_page(app, || &SHOT, s.script, PART_WAIT)?;
+        let Ok(part) = serde_json::from_str::<Part>(&said) else { return Ok(None) };
+        let Some(rect) = inside(part.rect, size.0, size.1) else { return Ok(None) };
+        write_picture(board, file, &snapshot(app, || &SHOT, Area::Part(rect))?)?;
+        return Ok(Some(part.title));
+    }
     sleep(SETTLE);
-    write_picture(board, file, &snapshot(app, || &SHOT, true)?)?;
+    write_picture(board, file, &snapshot(app, || &SHOT, Area::Top)?)?;
     Ok(Some(title))
 }
 
 /// Loads `url` behind the app and keeps its picture for the card `file`. The page's title, or `None`
-/// when the page did not load (the card stays a plain link).
+/// when the page did not load (the card stays a plain link). `shot`: where the site shows it cleanest;
+/// when that does not work out, the page itself is pictured.
 #[tauri::command]
-pub async fn web_card(app: AppHandle, url: String, board: String, file: String) -> Result<Option<String>, String> {
+pub async fn web_card(app: AppHandle, url: String, board: String, file: String, shot: Option<Shot>) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let r = card_picture(&app, url, &board, &file);
+        let _turn = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+        let clean = shot.and_then(|s| {
+            card_picture(&app, url.clone(), Some(s), &board, &file).unwrap_or_else(|e| {
+                eprintln!("the clean preview did not work, taking the page: {e}");
+                None
+            })
+        });
+        let r = if clean.is_some() { Ok(clean) } else { card_picture(&app, url, None, &board, &file) };
         let _ = on_main(&app, |_, _| {
             let gone = SHOT.with(|s| s.borrow_mut().take());
             drop(gone);
@@ -643,6 +701,14 @@ mod tests {
     #[test]
     fn delete_can_still_be_kept_from_going_back() {
         assert!(objc2_web_kit::WKPreferences::class().instance_method(sel!(_setBackspaceKeyNavigationEnabled:)).is_some());
+    }
+
+    #[test]
+    fn a_part_is_cut_to_the_view() {
+        let r = inside(Rect { x: -5.0, y: 50.0, w: 400.0, h: 5000.0 }, 300.0, 900.0).expect("a part");
+        assert_eq!((r.x, r.y, r.w, r.h), (0.0, 50.0, 300.0, 850.0));
+        assert!(inside(Rect { x: 0.0, y: 950.0, w: 300.0, h: 100.0 }, 300.0, 900.0).is_none());
+        assert!(inside(Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 300.0, 900.0).is_none());
     }
 
     #[test]
@@ -755,12 +821,15 @@ const TOO_LONG: &str = "The page keeps growing. Press Save PDF again to save wha
 /// The address whose scrolling was given up: the next Save PDF takes it as it is.
 static GIVEN_UP: Mutex<Option<String>> = Mutex::new(None);
 
-/// Runs `script` (the body of an async function) in the panel's page, in a world of the app's own,
+/// Runs `script` (the body of an async function) in the page of `pick`, in a world of the app's own,
 /// and waits for the string it returns.
-fn run_in_page(app: &AppHandle, script: &'static str, limit: Duration) -> Result<String, String> {
+fn run_in_page(app: &AppHandle, pick: Pick, script: impl Into<String>, limit: Duration) -> Result<String, String> {
     let (tx, rx) = channel();
+    let script = script.into();
     on_main(app, move |mtm, _| {
-        with_panel(|p| {
+        pick().with(|p| {
+            let p = p.borrow();
+            let p = p.as_ref().ok_or("no page is open")?;
             let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
                 let r = match unsafe { value.as_ref() }.and_then(|v| v.downcast_ref::<NSString>()) {
                     Some(s) => Ok(s.to_string()),
@@ -769,7 +838,7 @@ fn run_in_page(app: &AppHandle, script: &'static str, limit: Duration) -> Result
                 let _ = tx.send(r);
             });
             unsafe {
-                p.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&NSString::from_str(script), None, None, &WKContentWorld::defaultClientWorld(mtm), Some(&done));
+                p.view.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(&NSString::from_str(&script), None, None, &WKContentWorld::defaultClientWorld(mtm), Some(&done));
             }
             Ok(())
         })
@@ -806,7 +875,7 @@ pub async fn web_pdf(app: AppHandle, board: String, stem: String, url: String) -
         let was = expect_page(&app, &url)?;
         let as_it_is = GIVEN_UP.lock().unwrap_or_else(|e| e.into_inner()).take() == Some(url.clone());
         if !as_it_is {
-            let scrolled = run_in_page(&app, SCROLL, Duration::from_secs(60));
+            let scrolled = run_in_page(&app, || &PANEL, SCROLL, Duration::from_secs(60));
             // Moved on while it was being scrolled: not a page that keeps growing.
             still_on(&app, &was)?;
             if !matches!(&scrolled, Ok(s) if s == "ok") {
@@ -827,7 +896,7 @@ const PAGE: &str = "return JSON.stringify({ url: location.href, title: document.
 
 #[tauri::command]
 pub async fn web_html(app: AppHandle) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || run_in_page(&app, PAGE, Duration::from_secs(20)))
+    tauri::async_runtime::spawn_blocking(move || run_in_page(&app, || &PANEL, PAGE, Duration::from_secs(20)))
         .await
         .map_err(|e| e.to_string())?
 }

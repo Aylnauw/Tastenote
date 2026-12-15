@@ -1,6 +1,6 @@
 [package]
 name = "tastenote"
-version = "1.1.0"
+version = "1.1.1"
 description = "Tastenote"
 authors = ["Aylyn"]
 license = "MIT"
@@ -32,7 +32,7 @@ icu_normalizer = "2"
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSURL", "NSData", "NSDictionary", "NSFileManager", "NSError", "NSObject", "NSGeometry", "NSDate", "NSSet", "NSURLRequest", "NSURLResponse", "NSUUID", "NSValue", "objc2-core-foundation"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSView", "NSWindow", "NSResponder", "objc2-core-foundation"] }
-objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKNavigation", "WKNavigationDelegate", "WKNavigationAction", "WKNavigationResponse", "WKUIDelegate", "WKFrameInfo", "WKSecurityOrigin", "WKWindowFeatures", "WKWebsiteDataStore", "WKWebsiteDataRecord", "WKSnapshotConfiguration", "WKPreferences", "WKContentWorld", "WKPDFConfiguration"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKNavigation", "WKBackForwardList", "WKBackForwardListItem", "WKNavigationDelegate", "WKNavigationAction", "WKNavigationResponse", "WKUIDelegate", "WKFrameInfo", "WKSecurityOrigin", "WKWindowFeatures", "WKWebsiteDataStore", "WKWebsiteDataRecord", "WKSnapshotConfiguration", "WKPreferences", "WKContentWorld", "WKPDFConfiguration"] }
 block2 = "0.6"
 
 

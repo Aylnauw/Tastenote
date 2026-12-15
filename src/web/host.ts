@@ -3,10 +3,11 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { shotOf } from "./sites";
 
 /** A place in the window, in CSS pixels from its top left. */
 export type Rect = { x: number; y: number; w: number; h: number };
-export type PageState = { url: string; title: string; canBack: boolean; canForward: boolean; loading: boolean; failed: string | null };
+export type PageState = { url: string; title: string; canBack: boolean; /** How many pages Back can go: following a link adds one, a page rewriting its address does not. */ depth: number; canForward: boolean; loading: boolean; failed: string | null };
 
 export interface WebHost {
   open(url: string, rect: Rect): Promise<void>;
@@ -58,7 +59,7 @@ const tauriWeb: WebHost = {
   openPdf: (board, name) => invoke("web_open_saved", { board, name }),
   html: async () => JSON.parse(await invoke<string>("web_html")) as { url: string; title: string; html: string },
   saveText: (board, stem, text) => invoke("web_save_text", { board, stem, text }),
-  card: (url, board, file) => invoke("web_card", { url, board, file }),
+  card: (url, board, file) => invoke("web_card", { url, board, file, shot: shotOf(url) }),
   notices(f) {
     const stop = listen<string>("web-notice", (e) => f(e.payload));
     return () => void stop.then((s) => s());

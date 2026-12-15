@@ -80,6 +80,7 @@ import { inspectorView } from "./inspector";
 import { buildLayerTree, edgeLabel, type LayerRow, nodeAriaLabel } from "./layers";
 import { LeftPanel } from "./LeftPanel";
 import { copyText } from "./mcpInfo";
+import { arrowLook, setArrowStyle, sharedLook } from "./model/arrowStyle";
 import { canDuplicate, setStyle, type StylePatch } from "./model/edit";
 import { ancestorIds } from "./model/frames";
 import { nodeRect } from "./model/rects";
@@ -98,6 +99,7 @@ import { spotAt } from "./pins/spotAt";
 import { PinContext, type PinSpot, type PinUi, usePins } from "./pins/usePins";
 import { type MenuItem, PopMenu } from "./PopMenu";
 import { RightPanel } from "./RightPanel";
+import { ArrowControls } from "./StyleControls";
 import type { SearchHit } from "./search";
 import { SearchDialog } from "./SearchDialog";
 import { SelectionBar } from "./SelectionBar";
@@ -361,6 +363,22 @@ export function Board(props: Props) {
   }, [nodes, edges, setEdges]);
 
   const view = useMemo(() => inspectorView(nodes, edges, selectedIds), [nodes, edges, selectedIds]);
+  // Style rows when only arrows are selected.
+  const arrowControls = useMemo(() => {
+    const mine = edges.filter((e) => e.selected);
+    if (mine.length === 0 || selectedNodeIds.length > 0) return null;
+    const look = sharedLook(mine);
+    // Offered when the selected arrows agree on every field and some other arrow looks different.
+    const fields = Object.keys(look).length;
+    const canGive = fields === Object.keys(arrowLook(mine[0])).length && Object.keys(sharedLook(edges)).length < fields;
+    return (
+      <ArrowControls
+        look={look}
+        onStyle={(patch) => setEdges((es) => setArrowStyle(es, (e) => !!e.selected, patch))}
+        onAll={canGive ? () => setEdges((es) => setArrowStyle(es, () => true, look)) : undefined}
+      />
+    );
+  }, [edges, selectedNodeIds, setEdges]);
   // What Claude did, for the panel: to the one selected item, or its last changes when nothing is selected.
   const claudeView = useMemo(() => {
     if (view.kind === "many") return null;
@@ -1090,7 +1108,7 @@ export function Board(props: Props) {
       );
     }
     if (viewing) return <RightPanel view={oldView} onStyle={onStyle} claude={null} pages={null} pins={pinList(oldView)} />;
-    return <RightPanel view={view} onStyle={onStyle} claude={claudeView} pages={connections} pins={pinList(view)} />;
+    return <RightPanel view={view} onStyle={onStyle} arrows={arrowControls} claude={claudeView} pages={connections} pins={pinList(view)} />;
   };
 
   return (

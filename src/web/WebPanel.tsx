@@ -32,6 +32,9 @@ export type PanelActions = {
   /** Opens the Save media window for the page shown. Absent where nothing can be downloaded. */
   saveMedia?(page: ShownPage): void;
   notice(text: string): void;
+  /** Whether a page opened from a link here becomes a card by itself. */
+  follow: boolean;
+  setFollow(on: boolean): void;
 };
 
 type Props = {
@@ -217,7 +220,7 @@ export function WebPanel({ host, url, width, text, tab: first = "page", asked = 
             </div>
           ) : still && <img className="wp-still" src={still} alt="" />}
       </div>
-      {menu && <PopMenu anchor={menu} align="right" label="Page actions" onClose={() => setMenu(null)} items={[{ label: "Clear browsing data…", danger: true, onSelect: () => setClearing(true) }]} />}
+      {menu && <PopMenu anchor={menu} align="right" label="Page actions" onClose={() => setMenu(null)} items={[{ label: "Add pages I open", checked: actions.follow, onSelect: () => actions.setFollow(!actions.follow) }, "sep", { label: "Clear browsing data…", danger: true, onSelect: () => setClearing(true) }]} />}
       {clearing && (
         <ConfirmDialog
           title="Clear browsing data?"

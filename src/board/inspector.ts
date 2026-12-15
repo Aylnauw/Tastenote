@@ -92,5 +92,7 @@ export function inspectorView(nodes: BoardNode[], edges: Edge[], selectedIds: st
     // One card with an arrow selected still reads as a selection.
     if (ids.length > 1 || nodes.some((n) => ids.includes(n.id) && n.type === "media")) return { kind: "many", ids };
   }
+  // Arrows alone.
+  if (selectedIds.length > 1 && selectedIds.every((id) => edges.some((e) => e.id === id))) return { kind: "many", ids: selectedIds };
   return { kind: "summary", ...boardSummary(nodes) };
 }

@@ -1,9 +1,10 @@
-/** The same page: protocol, host, path (a last slash aside) and query; the #part does not count. */
+/** What makes an address one page: protocol, host, path (a last slash aside) and query; the #part does not count. */
+const key = (s: string) => {
+  const u = new URL(s);
+  return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}${u.search}`;
+};
+
 export function samePage(a: string, b: string): boolean {
-  const key = (s: string) => {
-    const u = new URL(s);
-    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}${u.search}`;
-  };
   try {
     return key(a) === key(b);
   } catch {

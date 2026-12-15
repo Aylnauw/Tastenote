@@ -64,6 +64,16 @@ export const INK_COLORS: InkColor[] = ["white", "gray", "red", "orange", "yellow
 /** Line weight of a shape's border or a pen stroke; medium when absent. */
 export type StrokeWidth = "thin" | "medium" | "thick";
 export const STROKE_WIDTHS: StrokeWidth[] = ["thin", "medium", "thick"];
+/** How an arrow runs between its cards; curved when absent. */
+export type ArrowPath = "elbow" | "curved" | "straight";
+export const ARROW_PATHS: ArrowPath[] = ["curved", "elbow", "straight"];
+/** An arrow's line; solid when absent. */
+export type ArrowDash = "solid" | "dashed" | "dotted";
+export const ARROW_DASHES: ArrowDash[] = ["solid", "dashed", "dotted"];
+/** An arrow's whole look, defaults included. Its line is thin when `weight` is absent. */
+export type ArrowLook = { path: ArrowPath; color: InkColor; weight: StrokeWidth; dash: ArrowDash };
+/** An arrow's look as stored: defaults are left out. */
+export type ArrowStyle = Partial<ArrowLook>;
 /** Type size of a text item; medium when absent. */
 export type TextSize = "small" | "medium" | "large";
 export const TEXT_SIZES: TextSize[] = ["small", "medium", "large"];

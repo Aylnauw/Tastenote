@@ -12,6 +12,7 @@ import { parseMd, titleLine, titleOf } from "../store/md";
 
 export { titleOf };
 import { samePage } from "./address";
+import { shotOf } from "./sites";
 
 const TITLE_MAX = 300;
 
@@ -62,9 +63,9 @@ export function addPage(
     const at = { x: from.x + from.w / 2, y: from.y + from.h + GAP + LONG_SIDE / 2 };
     const placed = placeIncoming(nodes, [{ type: "link", url }], at, { fileUrl: () => "", taken, now, free: true });
     const made = placed[placed.length - 1] as Extract<BoardNode, { type: "media" }>;
-    // Its picture comes from the panel, not from loading the page again.
+    // Its picture comes from the panel, not from loading the page again; a site with a cleaner one is asked for that.
     const { fetch: _f, ...data } = made.data;
-    target = { ...made, data: withTitle(data, title) };
+    target = shotOf(url) ? made : { ...made, data: withTitle(data, title) };
     out = [...placed.slice(0, -1), target];
     added = data.file;
   }

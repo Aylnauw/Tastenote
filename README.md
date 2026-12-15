@@ -2,12 +2,14 @@
 
 A macOS app for collecting motion-design references on an infinite canvas. You pin what to take from each reference, or avoid, on the spot or the video frame, in a few words. Claude can then read the boards and work on them through a local MCP server.
 
+![A Tastenote board: videos, pictures, a link and a note on a dotted canvas. One video is selected, and the panel on the right shows the pin that says what to take from it.](docs/images/board.png)
+
 - **Cards:** videos (with frame scrubbing), sound, images, PSD and AI files (previewed through Quick Look), links, sticky notes, text, shapes, pen strokes, emoji and comments, joined with arrows and grouped in frames.
 - **Web pages:** paste a link to get a card with the page's picture and title, browse it in a panel, add pages from there to the board, and save one as PDF and as text.
 - **Save media:** save the video or the sound of a web page onto the board, as mp4, mov, mp3, m4a, wav or the original format. It uses your own [yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg (`brew install yt-dlp ffmpeg`); Tastenote does not bundle, install or update them. No DRM, no paywalls, no sign-ins, no browser cookies. **Following each site's terms and the rights in what you save is your responsibility.** Some sites, YouTube among them, forbid downloading without permission.
 - **Sound:** mp3, m4a, wav, aac, aiff and flac files, your own or saved ones, are cards you can play.
 - **Steal / Skip pins:** pick the Pin tool (I), click a spot of a picture or a video frame, say what to take or avoid, press Enter. A card can hold many, or one for the whole card.
-- **Inbox:** files dropped into the iCloud Drive folder `Tastenote Inbox` show up on the canvas, ready to place. [docs/ios-shortcut.md](docs/ios-shortcut.md) builds an iPhone share-sheet shortcut that sends there.
+- **Inbox:** files dropped into the iCloud Drive folder `Tastenote Inbox` show up on the canvas, ready to place. [docs/ios-shortcut.md](docs/ios-shortcut.md) builds an iPhone share-sheet shortcut that sends there (written in Korean).
 - **Plain files:** everything is saved under `~/Assets/References/<board>/`. The original files stay as they are. Each one gets a `.md` beside it with its pins and source, and the board layout goes in `board.json`.
 - **Comments:** threads on a card or a spot. You and Claude can both answer; only you resolve.
 - **History:** turn it on from the History button to see who changed a board and when, look at an older version, and restore the board or one item. It is a local git repository in your references folder that holds text and layout only, and is never pushed. It needs git (Xcode Command Line Tools or Homebrew).
@@ -58,6 +60,10 @@ npm test               # unit tests
 | Search | ⌘K |
 | Frame the selection | ⌥⌘G |
 
+## Contributing
+
+Bug reports, fixes and ideas are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, test and find your way around the code. Report security problems as [SECURITY.md](SECURITY.md) says, not in a public issue.
+
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The packages Tastenote is made with keep their own licences, listed in [THIRD_PARTY_LICENCES.txt](THIRD_PARTY_LICENCES.txt).

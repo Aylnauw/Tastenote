@@ -1,6 +1,6 @@
 [package]
 name = "tastenote"
-version = "1.0.0"
+version = "1.0.1"
 description = "Tastenote"
 authors = ["Aylyn"]
 license = "MIT"
@@ -37,5 +37,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# Not "abort": wry answers media requests on worker threads, and WebKit throws when the page has
+# already dropped the request. Only an unwinding build can catch that; with "abort" the app dies.
+panic = "unwind"
 strip = true

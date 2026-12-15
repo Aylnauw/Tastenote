@@ -21,7 +21,7 @@ async function reply(f: () => Promise<Content[]>) {
 }
 const describe = (name: string) => TOOLS.find((t) => t.name === name)!.description;
 
-const server = new McpServer({ name: "tastenote", version: "1.0.0" });
+const server = new McpServer({ name: "tastenote", version: "1.0.1" });
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 server.registerTool("list_boards", { description: describe("list_boards"), annotations: readOnly }, () => reply(async () => [text(await listBoards())]));

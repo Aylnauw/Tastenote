@@ -136,3 +136,15 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    /// A media request the page has already dropped makes WebKit throw on a worker thread. wry catches it,
+    /// which only an unwinding build can do: with `panic = "abort"` the whole app dies.
+    #[test]
+    fn the_shipped_build_can_catch_what_webkit_throws() {
+        let cargo = include_str!("../Cargo.toml");
+        let set: Vec<_> = cargo.lines().filter(|l| l.trim_start().starts_with("panic")).collect();
+        assert_eq!(set, [r#"panic = "unwind""#]);
+    }
+}

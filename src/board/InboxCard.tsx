@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { useReactFlow, useViewportStore, type XYPosition } from "@xyflow/react";
 import { Icon } from "./icons";
+import { MEDIA_ICON } from "./layers";
+import { coveredSides } from "./panelSizes";
 import { inboxDrag } from "./inboxDrag";
 import { thumbSize } from "./geometry";
 import type { InboxItem } from "./types";
@@ -10,18 +12,17 @@ import { selectionHitsWidget, toScreen } from "./model/overlay";
 import { useSelectionFlowRect } from "./overlayStore";
 
 type Props = {
+  /** Seen but out of reach: an older version is on the canvas. */
+  inert?: boolean;
   items: InboxItem[];
-  /** Puts the item on the canvas at `at` (flow coordinates). */
-  /** `free`: placed by click or key, so it goes to open space and joins no frame. */
+  /** Puts the item on the canvas at `at` (flow coordinates). `free`: placed by click or key, so it goes to open space and joins no frame. */
   onTake(item: InboxItem, at: XYPosition, free?: boolean | "nudge"): void;
 };
 
-const KIND_ICON = { Video: "video", Image: "image", PSD: "file", AI: "file", Link: "link" } as const;
-
 /** Floating inbox widget for items waiting to go on the board; hidden when there are none. */
-export function InboxCard({ items, onTake }: Props) {
+export function InboxCard({ items, onTake, inert }: Props) {
   if (items.length === 0) return null;
-  return <Widget item={items[0]} count={items.length} onTake={onTake} />;
+  return <div inert={inert} style={{ display: "contents" }}><Widget item={items[0]} count={items.length} onTake={onTake} /></div>;
 }
 
 const inside = (r: DOMRect, p: XYPosition) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
@@ -38,7 +39,7 @@ function Thumb({ item, failed, onFail }: { item: InboxItem; failed: boolean; onF
   }
   return (
     <div className="thumb is-icon" style={{ width: w, height: h }}>
-      <Icon name={KIND_ICON[item.kind]} />
+      <Icon name={MEDIA_ICON[item.kind]} />
       <span className="thumb-name">{item.name}</span>
     </div>
   );
@@ -87,9 +88,7 @@ function Widget({ item, count, onTake }: { item: InboxItem; count: number; onTak
     const canvas = el.current?.offsetParent;
     if (!canvas) return;
     const r = canvas.getBoundingClientRect();
-    const css = getComputedStyle(canvas.parentElement ?? canvas);
-    const pl = parseFloat(css.getPropertyValue("--pl")) || 0;
-    const pr = parseFloat(css.getPropertyValue("--pr")) || 0;
+    const { left: pl, right: pr } = coveredSides(canvas.parentElement ?? canvas);
     onTake(item, screenToFlowPosition({ x: r.left + pl + (r.width - pl - pr) / 2, y: r.top + r.height / 2 }), true);
   };
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {

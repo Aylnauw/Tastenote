@@ -16,7 +16,7 @@ pub struct InboxEntry {
     /// 미디어 파일 이름. 링크면 md 이름.
     pub id: String,
     pub name: String,
-    /// Video | Image | PSD | AI | Link
+    /// Video | Image | Audio | PSD | AI | Link
     pub kind: String,
     pub md: Option<String>,
     /// References 기준 상대 경로 `.inbox-thumbs/<id>.png`.
@@ -65,6 +65,7 @@ fn kind_of(file: &str) -> Option<&'static str> {
     match ext.to_ascii_lowercase().as_str() {
         "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Some("Video"),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "tif" | "tiff" => Some("Image"),
+        "mp3" | "m4a" | "wav" | "aac" | "aiff" | "aif" | "flac" | "opus" | "ogg" => Some("Audio"),
         "psd" => Some("PSD"),
         "ai" => Some("AI"),
         _ => None,
@@ -268,7 +269,10 @@ fn list_with(inbox: &Path, thumbs: &Path, make: Maker) -> Result<Vec<InboxEntry>
     let items = scan(inbox)?;
     let mut out = Vec::with_capacity(items.len());
     for it in items {
-        let (name, thumb) = if it.kind == "Link" {
+        // Quick Look has no picture of a sound: its icon stands for it.
+        let (name, thumb) = if it.kind == "Audio" {
+            (it.id.clone(), None)
+        } else if it.kind == "Link" {
             let text = fs::read(inbox.join(&it.id)).ok().and_then(|b| String::from_utf8(b).ok());
             (text.as_deref().and_then(source_of).unwrap_or_else(|| it.id.clone()), None)
         } else {
@@ -469,8 +473,6 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
     r.map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// `src`를 `dir`의 비어 있는 이름(`wanted`, 겹치면 `name 2.ext`)으로 옮긴다. 덮어쓰지 않는다.
-/// 볼륨이 달라 rename이 안 되면(EXDEV) 복사한 뒤 원본을 지운다.
 /// 되돌리기: `from`을 받은 함의 원래 이름 `inbox/id`로 옮긴다(짝 md와 이어지게). 그 이름이 이미 있을 때만
 /// 다른 이름(`move_unique`)으로 옮긴다. 볼륨이 다르면 같은 이름으로 배타적 복사 뒤 `from`을 지운다.
 fn move_back(from: &Path, inbox: &Path, id: &str) -> Result<(), String> {
@@ -500,6 +502,8 @@ fn move_back(from: &Path, inbox: &Path, id: &str) -> Result<(), String> {
     }
 }
 
+/// `src`를 `dir`의 비어 있는 이름(`wanted`, 겹치면 `name 2.ext`)으로 옮긴다. 덮어쓰지 않는다.
+/// 볼륨이 달라 rename이 안 되면(EXDEV) 복사한 뒤 원본을 지운다.
 fn move_unique(src: &Path, dir: &Path, wanted: &str) -> Result<String, String> {
     for _ in 0..16 {
         let name = unique_name(dir, wanted)?;

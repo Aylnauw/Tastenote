@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { demoEdges, demoNodes } from "../board/demo";
 import type { BoardNode } from "../board/types";
 import { today } from "../ingest/rules";
-import { boardCounts, createBoard, createUntitled, listBoards, untitledName, nextAfterDelete, openNextAfterTrash, trashOpenBoard, loadBoard, renameBoard, renameOpenBoard, safeBoardName, saveBoard, seedDemo, startup } from "./boards";
+import { boardCounts, createBoard, createUntitled, listBoards, untitledName, nextAfterDelete, openNextAfterTrash, trashOpenBoard, loadBoard, pushBoard, UnreadError, HalfSaved, renameBoard, renameOpenBoard, safeBoardName, saveBoard, seedDemo, startup } from "./boards";
 import type { BoardFs } from "./fs";
 import { memoryFs } from "./memoryFs";
-import { skipWhenFrozen } from "./useAutosave";
+
+/** Stands in for the open board's saves, which do nothing while its folder is moved (createSync). */
+const skipWhenFrozen = (frozen: { current: boolean }, save: () => Promise<void>) => () => (frozen.current ? Promise.resolve() : save());
 
 const DEMO = "Motion refs, Dec";
+const mdOf = (n: BoardNode) => (n.type === "media" ? `${(n.data as { file: string }).file}.md` : "");
 const byId = (nodes: BoardNode[], id: string) => nodes.find((n) => n.id === id)!;
 
 describe("safeBoardName", () => {
@@ -215,6 +218,18 @@ describe("listBoards", () => {
     // First media card in board.json order whose original exists: hvid.
     expect(list[1].thumb).toBe("/demo/vid-horizontal.jpg");
   });
+
+  it("shows a video, PSD or AI by its preview, never by the original", async () => {
+    for (const file of ["clip.mp4", "art.psd", "logo.ai"]) {
+      const fs = memoryFs();
+      await fs.writeText("B/board.json", JSON.stringify({ version: 1, nodes: [{ id: "n1", type: "media", position: { x: 0, y: 0 }, file, tw: 1, ar: 1 }], edges: [] }));
+      await fs.copyUrl("data:,original", `B/${file}`);
+      // No preview yet: the plain board icon.
+      expect((await listBoards(fs))[0].thumb).toBeNull();
+      await fs.copyUrl("data:,preview", `B/.thumbs/${file}.png`);
+      expect((await listBoards(fs))[0].thumb).toBe("data:,preview");
+    }
+  });
 });
 
 describe("save → load", () => {
@@ -296,6 +311,65 @@ describe("unreadable files", () => {
     expect(await raw.readText(`${DEMO}/APC_0057.jpg.md`)).toBe(before);
   });
 
+  it("a card file that stops being readable after load: the save names it, and everything else is on disk", async () => {
+    const raw = memoryFs();
+    await seedDemo(raw);
+    const bad = `${DEMO}/APC_0057.jpg.md`;
+    let broken = false;
+    const readText = raw.readText.bind(raw);
+    const fs = { ...raw, readText: (rel: string) => (broken && rel === bad ? Promise.reject(new Error("EACCES")) : readText(rel)) };
+    const b = await loadBoard(fs, DEMO);
+    broken = true;
+    // The user likes two cards, one of which is the unreadable one, and moves a third.
+    const media = b.nodes.filter((n) => n.type === "media");
+    const other = media.find((n) => n.id !== "img")!;
+    const changed = b.nodes.map((n) =>
+      n.id === "img" && n.type === "media" ? { ...n, data: { ...n.data, verdict: "like" as const } }
+      : n.id === other.id && n.type === "media" ? { ...n, data: { ...n.data, verdict: "dislike" as const } }
+      : n.id === "vid" ? { ...n, position: { x: 999, y: 999 } } : n);
+    const r = await pushBoard(fs, DEMO, changed, b.edges, b.known, b.base);
+    expect(r.error).toBeInstanceOf(UnreadError);
+    expect((r.error as UnreadError).files).toEqual(["APC_0057.jpg.md"]);
+    expect(await raw.readText(`${DEMO}/${mdOf(other)}`)).toContain('verdict: "dislike"');
+    expect(await raw.readText(`${DEMO}/board.json`)).toContain("999");
+  });
+
+  it("a save that stops halfway, then a value set back by hand: no in-between md stays on disk (item 7)", async () => {
+    const raw = memoryFs();
+    await seedDemo(raw);
+    const b0 = await loadBoard(raw, DEMO);
+    const media = b0.nodes.filter((n) => n.type === "media");
+    const [a, c] = [media.find((n) => n.id === "img")!, media.find((n) => n.id !== "img")!];
+    const failOn = `${DEMO}/${mdOf(c)}`;
+    let failing = true;
+    const fs = { ...raw, writeText: (rel: string, text: string) => (failing && rel === failOn ? Promise.reject(new Error("disk full")) : raw.writeText(rel, text)) };
+    const before = await raw.readText(`${DEMO}/${mdOf(a)}`);
+    const set = (v: "like" | "dislike" | null) => (n: BoardNode) => (n.id === a.id && n.type === "media" ? { ...n, data: { ...n.data, verdict: v } } : n.id === c.id && n.type === "media" ? { ...n, data: { ...n.data, verdict: "like" as const } } : n);
+    // Both cards are liked: the first md is written, the second fails.
+    const r1 = await pushBoard(fs, DEMO, b0.nodes.map(set("like")), b0.edges, b0.known, b0.base).catch((e: unknown) => ({ failed: e }));
+    expect(await raw.readText(`${DEMO}/${mdOf(a)}`)).toContain('verdict: "like"');
+    // The first card is put back as it was by hand, and the save is tried again.
+    failing = false;
+    const known = "failed" in r1 ? (r1.failed as { known?: Map<string, string> }).known ?? b0.known : r1.known;
+    await pushBoard(fs, DEMO, b0.nodes.map((n) => (n.id === c.id && n.type === "media" ? { ...n, data: { ...n.data, verdict: "like" as const } } : n)), b0.edges, known, b0.base);
+    expect(await raw.readText(`${DEMO}/${mdOf(a)}`)).toBe(before);
+    expect(await raw.readText(`${DEMO}/${mdOf(c)}`)).toContain('verdict: "like"');
+  });
+
+  it("board.json failing after an md went through: the md stays known (item 7)", async () => {
+    const raw = memoryFs();
+    await seedDemo(raw);
+    const b0 = await loadBoard(raw, DEMO);
+    const fs = { ...raw, swapText: () => Promise.reject(new Error("disk full")) };
+    // The card is liked and moved: the md goes out, then board.json fails.
+    const liked = b0.nodes.map((n) => (n.id === "img" && n.type === "media" ? { ...n, position: { x: 777, y: 777 }, data: { ...n.data, verdict: "like" as const } } : n));
+    const err = await pushBoard(fs, DEMO, liked, b0.edges, b0.known, b0.base).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HalfSaved);
+    const md = `${(b0.nodes.find((n) => n.id === "img") as { data: { file: string } }).data.file}.md`;
+    expect((err as HalfSaved).known.get(md)).toContain('verdict: "like"');
+    expect(await raw.readText(`${DEMO}/${md}`)).toContain('verdict: "like"');
+  });
+
   it("a board.json that cannot be read goes the broken-board way: kept as .bak, cards rebuilt", async () => {
     const { fs, raw } = failing([`${DEMO}/board.json`]);
     await seedDemo(raw);
@@ -352,14 +426,31 @@ describe("boardCounts", () => {
     await fs.writeText("B/.DS_Store", "x");
     await fs.writeText("B/.thumbs/a.png", "x");
     for (const f of ["a.png", "b.png", "c.png", "a.png.md", "b.png.md"]) await fs.writeText(`B/${f}`, "x");
-    expect(await boardCounts(fs, "B")).toEqual({ cards: 2, files: 5 });
+    expect(await boardCounts(fs, "B")).toEqual({ cards: 2, notes: 1, comments: 0, frames: 0, drawings: 0, pages: 0, files: 5 });
+  });
+
+  it("counts notes, comments, frames, drawings and pages as well as cards (round 14)", async () => {
+    const fs = memoryFs();
+    const at = { x: 0, y: 0 };
+    const nodes = [
+      { id: "a", type: "media", position: at, file: "a.png" },
+      { id: "m1", type: "memo", position: at },
+      { id: "m2", type: "memo", position: at },
+      { id: "c", type: "comment", position: at },
+      { id: "f", type: "frame", position: at },
+      { id: "i", type: "ink", position: at },
+      { id: "p", type: "page", position: at },
+      { id: "x", type: "hologram", position: at },
+    ];
+    await fs.writeText("B/board.json", JSON.stringify({ version: 1, nodes, edges: [] }));
+    expect(await boardCounts(fs, "B")).toEqual({ cards: 1, notes: 2, comments: 1, frames: 1, drawings: 1, pages: 1, files: 0 });
   });
 
   it("reads 0 cards from a board.json it cannot parse", async () => {
     const fs = memoryFs();
     await fs.writeText("B/board.json", "{nope");
     await fs.writeText("B/a.png", "x");
-    expect(await boardCounts(fs, "B")).toEqual({ cards: 0, files: 1 });
+    expect(await boardCounts(fs, "B")).toEqual({ cards: 0, notes: 0, comments: 0, frames: 0, drawings: 0, pages: 0, files: 1 });
   });
 });
 

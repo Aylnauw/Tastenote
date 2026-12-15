@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { findGit, hasOtherRepo, initRepo, openRepo, withRepoLock } from "../mcp/src/git";
+import { swapText } from "../mcp/src/lock";
 import type { AppState, BoardFs, Entry } from "../src/store/fs";
 
 // Test-only BoardFs on the real disk (node:fs). Kept out of src/ because tsconfig has no node types.
@@ -50,6 +52,7 @@ export function nodeFs(root: string): BoardFs {
       }
     },
     writeText: (rel, text) => atomic(abs(rel), (tmp) => writeFile(tmp, text, "utf8")),
+    swapText: (rel, expected, next) => swapText(abs(rel), expected, next),
     // The demo images (public/demo) are not in the public repository; a fresh clone gets a stand-in file per image.
     copyUrl: (url, rel) =>
       atomic(abs(rel), (tmp) =>
@@ -97,10 +100,19 @@ export function nodeFs(root: string): BoardFs {
       await rename(abs(from), abs(to));
     },
     async trashBoard(name) {
-      // Tests never touch the real Trash: the folder is only removed (callers pass a temp root).
-      await rm(abs(name), { recursive: true });
+      // Tests never touch the real Trash: the folder moves to a stand-in next to the root (callers pass a temp root).
+      const to = join(root, "..", ".test-trash", `${randomBytes(4).toString("hex")}`, name);
+      await mkdir(dirname(to), { recursive: true });
+      await rename(abs(name), to);
+      return to;
+    },
+    async untrashBoard(from, name) {
+      if (await stat(abs(name)).then(() => true, () => false)) throw new Error(`already exists: ${name}`);
+      if (!(await stat(from).then(() => true, () => false))) throw new Error("that board is no longer in the Trash");
+      await rename(from, abs(name));
     },
     fileUrl: (rel) => pathToFileURL(abs(rel)).href,
+    watch: () => () => {},
     async readState() {
       try {
         return JSON.parse(await readFile(statePath, "utf8")) as AppState;
@@ -109,5 +121,14 @@ export function nodeFs(root: string): BoardFs {
       }
     },
     writeState: (s) => atomic(statePath, (tmp) => writeFile(tmp, JSON.stringify(s), "utf8")),
+    async history() {
+      const repo = await openRepo(root);
+      return {
+        state: repo ? "on" : !(await findGit()) ? "nogit" : (await hasOtherRepo(root)) ? "other" : "off",
+        start: async () => void (await initRepo(root)),
+        repo,
+        locked: (f) => withRepoLock(root, async () => f((await openRepo(root))!)),
+      };
+    },
   };
 }

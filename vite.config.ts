@@ -10,7 +10,7 @@ export default defineConfig(() => ({
   plugins: [react()],
 
   // mcp/ is its own package with its own `npm test` (its tests need a built bundle)
-  test: { exclude: ["**/node_modules/**", "**/dist/**", "mcp/**"] },
+  test: { exclude: ["**/node_modules/**", "**/dist/**", "mcp/**", ".claude/**"] },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

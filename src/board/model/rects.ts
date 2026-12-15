@@ -12,6 +12,8 @@ function sizeOf(n: BoardNode): { w: number; h: number } {
       return thumbSize(n.data); // image box only, caption excluded
     case "memo":
       return { w: 184, h: 184 };
+    case "page":
+      return { w: 232, h: 112 };
     case "comment":
       return { w: 28, h: 28 };
     default:

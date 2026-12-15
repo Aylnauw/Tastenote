@@ -107,4 +107,12 @@ describe("memoryFs", () => {
     expect(await fs.readText("C/x.md")).toBe("x");
     expect(await fs.readText("A/x.md")).toBeNull();
   });
+
+  it("swapText writes only on a match", async () => {
+    const fs = memoryFs();
+    expect(await fs.swapText("A/board.json", "old", "x")).toEqual({ ok: false, current: null });
+    expect(await fs.swapText("A/board.json", null, "a")).toEqual({ ok: true, current: "a" });
+    expect(await fs.swapText("A/board.json", null, "b")).toEqual({ ok: false, current: "a" });
+    expect(await fs.readText("A/board.json")).toBe("a");
+  });
 });

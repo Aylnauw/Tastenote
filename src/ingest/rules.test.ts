@@ -17,7 +17,7 @@ test("linkMdName", () => {
 });
 test("today is local", () => expect(today(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05"));
 test("skippedText names the files", () => {
-  const tail = ". Tastenote takes video, images, PSD and AI.";
+  const tail = ". Tastenote takes video, sound, images, PSD and AI.";
   expect(skippedText(["a.zip"])).toBe(`Skipped a.zip${tail}`);
   expect(skippedText(["a.zip", "b.txt"])).toBe(`Skipped a.zip and b.txt${tail}`);
   expect(skippedText(["a.zip", "b.txt", "c", "d"])).toBe(`Skipped a.zip, b.txt and 2 more${tail}`);

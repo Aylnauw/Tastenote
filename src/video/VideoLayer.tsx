@@ -7,10 +7,14 @@ type Props = {
   poster: string;
   /** Called with the mediaTime and duration of every frame the video puts on screen. */
   onTime(t: number, duration: number): void;
+  /** Show the video's own frame at once, not the poster: what is pinned must be what is seen. */
+  still: boolean;
+  /** The video's own pixel size, once known. */
+  onSize(w: number, h: number): void;
 };
 
 /** The card's original video, laid over its picture at the same size. */
-export function VideoLayer({ id, play, poster, onTime }: Props) {
+export function VideoLayer({ id, play, poster, still, onTime, onSize }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const { register } = useContext(PlaybackContext);
   const onTimeRef = useRef(onTime);
@@ -35,13 +39,26 @@ export function VideoLayer({ id, play, poster, onTime }: Props) {
     return () => el.cancelVideoFrameCallback(handle);
   }, [play]);
 
-  return <video ref={ref} className="video-layer" src={play} poster={poster || undefined} muted playsInline preload="metadata" />;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !still) return;
+    const first = () => {
+      if (el.paused && el.currentTime === 0) el.currentTime = 0.001;
+    };
+    if (el.readyState >= 1) first();
+    else el.addEventListener("loadedmetadata", first, { once: true });
+    return () => el.removeEventListener("loadedmetadata", first);
+  }, [still, play]);
+
+  return <video ref={ref} className="video-layer" src={play} poster={poster || undefined} muted playsInline preload="metadata" onLoadedMetadata={(e) => onSize(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />;
 }
 
-type ScrubProps = { id: string; progress: number };
+/** A video pin on the timeline: where it is (0..1) and whether its card is open. */
+export type Tick = { id: string; at: number; kind: "steal" | "skip"; label: string; on: boolean };
+type ScrubProps = { id: string; progress: number; ticks: Tick[]; onTick(pin: string): void };
 
 /** Thin timeline under a selected video card; pressing pauses and every move seeks. */
-export function Scrub({ id, progress }: ScrubProps) {
+export function Scrub({ id, progress, ticks, onTick }: ScrubProps) {
   const { scrub } = useContext(PlaybackContext);
   const seek = (el: HTMLElement, clientX: number) => {
     const r = el.getBoundingClientRect();
@@ -69,6 +86,17 @@ export function Scrub({ id, progress }: ScrubProps) {
       <div className="scrub-track">
         <div className="scrub-fill" style={{ width: pct }} />
       </div>
+      {ticks.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={`pin-tick ${t.kind}${t.on ? " on" : ""}`}
+          style={{ left: `${Math.min(1, Math.max(0, t.at)) * 100}%` }}
+          aria-label={t.label}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); onTick(t.id); }}
+        />
+      ))}
     </div>
   );
 }

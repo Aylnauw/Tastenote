@@ -37,3 +37,8 @@ export function lengthText(seconds: number): string {
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
+
+/** Whether two presentation times name the same frame (closer than half a frame at 120 fps). */
+export function sameFrame(a: number, b: number): boolean {
+  return Math.abs(a - b) < 0.004;
+}

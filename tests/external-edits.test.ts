@@ -88,7 +88,7 @@ describe("external edits on a real folder", () => {
     expect(saved.version).toBe(1);
     expect(saved.nodes).toHaveLength(originals.length);
     // The md values were read into the rebuilt cards.
-    expect(b.nodes.some((x) => x.type === "media" && x.data.file === "APC_0057.jpg" && x.data.verdict === "dislike")).toBe(true);
+    expect(b.nodes.some((x) => x.type === "media" && x.data.file === "APC_0057.jpg" && x.data.pins?.[0].kind === "skip")).toBe(true);
   });
 
   it("keeps an outside md edit while the app saves", async () => {

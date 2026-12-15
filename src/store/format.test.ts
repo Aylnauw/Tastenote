@@ -3,8 +3,7 @@ import type { Edge } from "@xyflow/react";
 import { demoEdges, demoNodes } from "../board/demo";
 import type { BoardNode, MediaData } from "../board/types";
 import { setStyle, updateData } from "../board/model/edit";
-import { boardSummary } from "../board/inspector";
-import { fromFiles, mdName, parseMd, planWrites, stringifyMd, toFiles, type BoardFile } from "./format";
+import { fromFiles, looseInbox, mdName, parseMd, planWrites, stringifyMd, toFiles, unusedItems, usedFiles, type BoardFile } from "./format";
 
 const media = (id: string, d: Partial<MediaData> & { file: string }, extra: Partial<BoardNode> = {}): BoardNode =>
   ({
@@ -59,8 +58,8 @@ describe("toFiles / fromFiles", () => {
     const byId = new Map(out.nodes.map((n) => [n.id, n]));
     expect(byId.get("frame")!.zIndex).toBe(demoNodes[0].zIndex);
     const vid = byId.get("vid")!.data as MediaData;
-    expect(vid.verdict).toBe("like");
-    expect(vid.reason).toMatch(/^The gag reads/);
+    expect(vid.pins?.map((p) => p.kind)).toEqual(["steal", "steal"]);
+    expect(vid.pins?.[1]).toMatchObject({ x: 0.2, y: 0.75 });
     expect(byId.get("memo")!.width).toBe(184);
   });
 
@@ -273,6 +272,25 @@ describe("planWrites", () => {
   });
 });
 
+describe("two cards on one original (item 6)", () => {
+  const read = '---\nkind: "Image"\nadded: "2026-12-02"\n---\n';
+  const pin = { id: "p-1", kind: "steal" as const, text: "the overshoot" };
+  const same = (extra: Partial<MediaData>) => [media("a", { file: "x.png", mdText: read, added: "2026-12-02" }), media("b", { file: "x.png", mdText: read, added: "2026-12-02", ...extra })];
+
+  it("the second card's pins and note are saved when only it changed", () => {
+    const md = toFiles(same({ pins: [pin], note: "second words\n" }), []).md.get("x.png.md")!;
+    expect(parseMd(md).front.pins).toEqual([pin]);
+    expect(parseMd(md).body).toBe("second words\n");
+  });
+
+  it("the first card's still win when only it changed, and when neither did the text stays as read", () => {
+    const nodes = same({});
+    nodes[0] = media("a", { file: "x.png", mdText: read, added: "2026-12-02", note: "first\n" });
+    expect(parseMd(toFiles(nodes, []).md.get("x.png.md")!).body).toBe("first\n");
+    expect(toFiles(same({}), []).md.get("x.png.md")).toBe(read);
+  });
+});
+
 describe("fromFiles cleanup", () => {
   const board = (nodes: unknown[], edges: unknown[] = []) => ({ version: 1, nodes, edges });
   const load = (b: unknown, files: string[] = [], md: Record<string, string> = {}) =>
@@ -286,7 +304,42 @@ describe("fromFiles cleanup", () => {
     ]);
     expect(out.inbox.map((i) => i.file)).toEqual(["idea.md", "new.mov"]);
     expect(out.inbox[0]).toMatchObject({ name: "idea" });
-    expect(out.inbox[1]).toMatchObject({ name: "new.mov", src: "asset://new.mov" });
+    expect(out.inbox[1]).toMatchObject({ name: "new.mov", src: "" });
+  });
+
+  it("looseInbox lists every loose file, also those a card uses; usedFiles names what cards use", () => {
+    const files = new Set(["board.json", "a.jpg", "a.jpg.md", "post.md", "post.jpg", "new.mov"]);
+    const nodes = fromFiles({
+      board: board([
+        { id: "a", type: "media", position: { x: 0, y: 0 }, file: "a.jpg", tw: 100, ar: 1, meta: "", facts: [] },
+        { id: "l", type: "media", position: { x: 0, y: 0 }, file: "post.md", thumb: "post.jpg", tw: 100, ar: 1, meta: "", facts: [] },
+      ]),
+      md: new Map([["post.md", '---\nkind: "Link"\n---\n']]),
+      files,
+      fileUrl: (f) => f,
+    }).nodes;
+    expect(looseInbox(files, (f) => f).map((i) => i.file)).toEqual(["a.jpg", "new.mov", "post.jpg", "post.md"]);
+    expect([...usedFiles(nodes)].sort()).toEqual(["a.jpg", "a.jpg.md", "post.jpg", "post.md"]);
+  });
+
+  it("looseInbox shows a video by its preview, never by the original", () => {
+    const src = (file: string, thumbs: string[]) => looseInbox(new Set([file]), (f) => `asset://${f}`, new Set(thumbs))[0].src;
+    expect(src("new.mov", ["new.mov.png"])).toBe("asset://.thumbs/new.mov.png");
+    expect(src("new.mov", [])).toBe("");
+    expect(src("art.psd", ["art.psd.png"])).toBe("asset://.thumbs/art.psd.png");
+    expect(src("a.jpg", [])).toBe("asset://a.jpg");
+    expect(src("song.mp3", [])).toBe("");
+    expect(src("post.md", [])).toBe("");
+  });
+
+  it("a deleted card's file is in the Inbox at once, and gone from it when the card is back (round 13)", () => {
+    const files = new Set(["a.jpg", "a.jpg.md", "b.jpg"]);
+    const raw = (id: string, file: string) => ({ id, type: "media", position: { x: 0, y: 0 }, file, tw: 100, ar: 1, meta: "", facts: [] });
+    const all = fromFiles({ board: board([raw("a", "a.jpg"), raw("b", "b.jpg")]), md: new Map(), files, fileUrl: (f) => f }).nodes;
+    const loose = looseInbox(files, (f) => f);
+    expect(unusedItems(loose, all)).toEqual([]);
+    expect(unusedItems(loose, all.filter((n) => n.id !== "a")).map((i) => i.file)).toEqual(["a.jpg"]);
+    expect(unusedItems(loose, [])).toBe(loose);
   });
 
   it("does not count a link's thumb or md as new", () => {
@@ -500,7 +553,7 @@ describe("hand-written YAML the app cannot apply", () => {
 
   it("counts a card whose reason is a block as having one", () => {
     const out = load("---\nreason: |\n  Why\n  it works\n---\n");
-    expect(boardSummary(out.nodes).withoutReason).toBe(0);
+    expect((out.nodes[0].data as MediaData).reason).toBe("Why\nit works");
   });
 
   it("an app edit of a key held verbatim replaces the block instead of doubling the key", () => {
@@ -652,5 +705,41 @@ describe("memo looks and pen strokes", () => {
   it("drops a stroke with broken points", () => {
     const board = { version: 1, nodes: [{ id: "ink-1", type: "ink", position: { x: 0, y: 0 }, data: { points: [1, 2, 3], vw: 1, vh: 1 } }], edges: [] } as unknown as BoardFile;
     expect(fromFiles({ board, md: new Map(), files: new Set(), fileUrl: (f) => f }).nodes).toHaveLength(0);
+  });
+});
+
+describe("threads", () => {
+  const load = (data: object) => fromFiles({ board: { version: 1, nodes: [{ id: "t", position: { x: 0, y: 0 }, type: "comment", data }], edges: [] }, md: new Map(), files: new Set(), fileUrl: (f) => f });
+  const round = (data: object) => {
+    const { nodes, edges } = load(data);
+    return JSON.stringify((toFiles(nodes, edges).board.nodes[0] as { data: object }).data);
+  };
+  const r = { id: "r-1", author: "Claude", text: "답", at: "2026-12-13T10:00:00.000Z" };
+
+  it("a comment from 1.0.0 is a thread of one message and saves as it was", () => {
+    expect(round({ author: "Aylyn", text: "why?" })).toBe('{"author":"Aylyn","text":"why?"}');
+  });
+  it("replies, the time and the resolved state are kept", () => {
+    const data = { author: "Aylyn", text: "why?", at: r.at, replies: [r], resolved: true };
+    expect(round(data)).toBe(JSON.stringify(data));
+  });
+  it("a broken reply is left out, not the thread", () => {
+    expect(round({ author: "Aylyn", text: "why?", at: 5, replies: [{ id: 1 }, r, r, "x"], resolved: "yes" })).toBe(JSON.stringify({ author: "Aylyn", text: "why?", replies: [r] }));
+    expect(round({ author: "Aylyn", text: "why?", replies: "none" })).toBe('{"author":"Aylyn","text":"why?"}');
+  });
+});
+
+describe("a page card", () => {
+  const board = { version: 1, nodes: [{ id: "page-1", position: { x: 5, y: 6 }, type: "page", data: { page: "wiki/a/한글.md" } }, { id: "memo-1", position: { x: 0, y: 0 }, type: "memo", data: { text: "t", author: "You" } }], edges: [{ id: "e1", source: "memo-1", target: "page-1", sourceHandle: null, targetHandle: null }] };
+  it("loads and saves as it was, arrow included", () => {
+    const { nodes, edges } = fromFiles({ board, md: new Map(), files: new Set(), fileUrl: () => "" });
+    expect(nodes.map((n) => n.type)).toEqual(["page", "memo"]);
+    expect(toFiles(nodes, edges).board).toEqual(board);
+  });
+  it("that names no page of the wiki is not shown, and left to the merge", () => {
+    for (const page of [undefined, "rules/r.md", "../x.md", "wiki/a.txt"]) {
+      const b = { ...board, nodes: [{ ...board.nodes[0], data: { page } }], edges: [] };
+      expect(fromFiles({ board: b, md: new Map(), files: new Set(), fileUrl: () => "" }).nodes).toEqual([]);
+    }
   });
 });

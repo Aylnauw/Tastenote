@@ -44,6 +44,19 @@ function CopyBlock({ id, label, text, onCopied }: { id: string; label: string; t
   );
 }
 
+function ToolList({ tools }: { tools: typeof TOOLS }) {
+  return (
+    <ul className="mcp-tools">
+      {tools.map((t) => (
+        <li key={t.name}>
+          <code>{t.name}</code>
+          <span>{t.short}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The MCP popover: whether the server can run, the two setup snippets and the tools Claude gets. */
 export function McpDialog({ anchor, info, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -111,15 +124,13 @@ export function McpDialog({ anchor, info, onClose }: Props) {
         </>
       )}
       <section className="mcp-block">
-        <h3>Tools</h3>
-        <ul className="mcp-tools">
-          {TOOLS.map((t) => (
-            <li key={t.name}>
-              <code>{t.name}</code>
-              <span>{t.description}</span>
-            </li>
-          ))}
-        </ul>
+        <h3>What Claude can read</h3>
+        <ToolList tools={TOOLS.filter((t) => !t.writes)} />
+      </section>
+      <section className="mcp-block">
+        <h3>What Claude can change</h3>
+        <p className="mcp-note">Claude works on your boards directly. What it adds or changes carries a mark. You can undo it, except for items you have edited since. It can answer in your comment threads, never edit, resolve or delete them. Your files, pins and earlier notes stay yours, and only you can restore an older version.</p>
+        <ToolList tools={TOOLS.filter((t) => t.writes)} />
       </section>
       <span className="sr-only" aria-live="polite">{said}</span>
     </div>

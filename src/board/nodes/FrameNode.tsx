@@ -1,12 +1,21 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { type Node, NodeResizer, type NodeProps, useReactFlow } from "@xyflow/react";
 import type { BoardNode, FrameData } from "../types";
 import { MIN_SIZE, updateData } from "../model/edit";
+import { onFrames } from "../dom";
+import { askItem, RENAME_FRAME, useItemRequest } from "../events";
+import { frameName } from "../layers";
 import { isComposingKey } from "../uiState";
 import { DropContext, Handles, useShowHandles } from "./Handles";
+import { ClaudeBadge } from "../ClaudeMark";
 
-/** Window event whose detail is a frame id: that frame opens its name field (Enter, More › Rename frame). */
-export const RENAME_FRAME = "tastenote:rename-frame";
+/** A new frame opens its name field at once (a new FigJam section), so typing names it instead of switching tools. */
+export function askFrameName(frameId: string) {
+  onFrames(() => {
+    askItem(RENAME_FRAME, frameId);
+    return !!document.querySelector(".frame-label-edit");
+  });
+}
 
 export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "frame">>) {
   const dropId = useContext(DropContext);
@@ -17,15 +26,10 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "fra
   const cancelled = useRef(false);
   const titleRef = useRef(data.title);
   titleRef.current = data.title;
-  useEffect(() => {
-    const on = (e: Event) => {
-      if ((e as CustomEvent<string>).detail !== id) return;
-      cancelled.current = false;
-      setDraft(titleRef.current);
-    };
-    window.addEventListener(RENAME_FRAME, on);
-    return () => window.removeEventListener(RENAME_FRAME, on);
-  }, [id]);
+  useItemRequest(RENAME_FRAME, id, useCallback(() => {
+    cancelled.current = false;
+    setDraft(titleRef.current);
+  }, []));
   const commit = () => {
     if (draft === null) return;
     if (cancelled.current) { cancelled.current = false; setDraft(null); return; }
@@ -37,7 +41,7 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "fra
     <div className={["frame", selected ? "is-selected" : "", dropId === id ? "is-drop" : "", draft !== null ? "is-renaming" : ""].filter(Boolean).join(" ")}>
       {draft === null ? (
         <span className="frame-label" title="Double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); cancelled.current = false; setDraft(data.title); }}>
-          {data.title}
+          {frameName(data.title)}
         </span>
       ) : (
         <input
@@ -51,7 +55,7 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "fra
           onBlur={commit}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (isComposingKey({ isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode })) return;
+            if (isComposingKey(e.nativeEvent)) return;
             if (e.key === "Enter") e.currentTarget.blur();
             // Esc cancels the rename and keeps the old name (user, 2026-12-11).
             if (e.key === "Escape") { cancelled.current = true; e.currentTarget.blur(); }
@@ -59,6 +63,7 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "fra
         />
       )}
       <NodeResizer isVisible={selected} autoScale={false} minWidth={MIN_SIZE.frame} minHeight={MIN_SIZE.frame} handleClassName="h" lineClassName="sel-line" />
+      <ClaudeBadge mark={data.claude} selected={selected} />
       <Handles show={showHandles} />
     </div>
   );

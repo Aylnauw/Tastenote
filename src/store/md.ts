@@ -1,6 +1,8 @@
-// Frontmatter of a card's md: parse and write. No imports, so the MCP server can load it too.
+// Frontmatter of a card's md: parse and write. Imports only pins.ts, so the MCP server can load it too.
 
-type Kind = "Video" | "Image" | "PSD" | "AI" | "Link";
+import { isPinsHeader, type Pin, readPins, writePins } from "./pins";
+
+type Kind = "Video" | "Image" | "PSD" | "AI" | "Audio" | "Link";
 
 export type Front = {
   kind?: Kind;
@@ -8,6 +10,8 @@ export type Front = {
   reason?: string;
   source?: string;
   added?: string;
+  /** Steal / Skip pins. When writing, undefined leaves the `pins:` block as it is; [] means no pins. */
+  pins?: Pin[];
   /**
    * Frontmatter lines the app does not apply, verbatim and in order: other keys (`tags: [a, b]`),
    * nested or multi-line entries, and known keys whose value it cannot read (`verdict: Like`).
@@ -17,9 +21,12 @@ export type Front = {
 };
 
 export const FRONT_KEYS = ["kind", "verdict", "reason", "source", "added"] as const;
-const KINDS: Kind[] = ["Video", "Image", "PSD", "AI", "Link"];
+const KINDS: Kind[] = ["Video", "Image", "PSD", "AI", "Audio", "Link"];
 
 // ---------- md ----------
+
+/** A page card's `title:` line among the lines the app does not edit, or undefined. */
+export const titleLine = (extra: string[] | undefined): string | undefined => extra?.find((l) => /^title[ \t]*:/.test(l));
 
 /**
  * Known keys first, as JSON strings, then the extra lines. An extra entry for a key written here
@@ -36,6 +43,8 @@ export function stringifyMd(front: Front, body: string): string {
     if (b) inBlock.add(b.key);
   }
   let head = "";
+  // The first `pins:` block is written from `front.pins`; without one, a new block goes last.
+  let pinsDone = false;
   const written = new Set<string>();
   for (const k of FRONT_KEYS) {
     const v = front[k];
@@ -52,12 +61,16 @@ export function stringifyMd(front: Front, body: string): string {
       const v = front[b.key];
       if (v === b.value) for (const line of entry) head += `${line}\n`;
       else if (v) head += keyLines(b.key, v);
+    } else if (!pinsDone && front.pins && isPinsHeader(extra[i])) {
+      pinsDone = true;
+      for (const line of writePins(entry, front.pins)) head += `${line}\n`;
     } else {
       const key = knownKeyOf(extra[i]);
       if (key === null || !written.has(key)) for (const line of entry) head += `${line}\n`;
     }
     i = end;
   }
+  if (!pinsDone && front.pins) for (const line of writePins(null, front.pins)) head += `${line}\n`;
   return `---\n${head}---\n${body}`;
 }
 
@@ -92,9 +105,11 @@ const continues = (line: string) => (/^[ \t]/.test(line) && line.trim() !== "") 
 /** Index just past the entry that starts at `i`: its continuation lines and blank lines between them. */
 function entryEnd(lines: string[], i: number): number {
   let end = i + 1;
+  // In a pins block a comment at column 0 does not end the list.
+  const pins = isPinsHeader(lines[i]);
   for (let j = i + 1; j < lines.length; j++) {
     if (continues(lines[j])) end = j + 1;
-    else if (lines[j].trim() !== "") break;
+    else if (lines[j].trim() !== "" && !(pins && lines[j].startsWith("#"))) break;
   }
   return end;
 }
@@ -122,6 +137,8 @@ export function parseMd(text: string): { front: Front; body: string } {
     // A readable block scalar is applied and also kept as written, so a rewrite can keep it.
     const b = readBlock(entry);
     if (b) front[b.key] = b.value;
+    const found = front.pins === undefined ? readPins(entry) : null;
+    if (found) front.pins = found;
     extra.push(...entry);
     i = end;
   }
@@ -211,3 +228,19 @@ function readValue(raw: string): string | null {
   return raw;
 }
 
+/** A page card's title, from its md's `title:` line; null without one. */
+export function titleOf(mdText: string | undefined): string | null {
+  if (mdText === undefined) return null;
+  const m = /^title[ \t]*:[ \t]*(.*?)[ \t]*$/.exec(titleLine(parseMd(mdText).front.extra) ?? "");
+  if (!m) return null;
+  const v = m[1];
+  if (v.startsWith('"')) {
+    try {
+      const s: unknown = JSON.parse(v);
+      return typeof s === "string" && s !== "" ? s : null;
+    } catch {
+      return null;
+    }
+  }
+  return v.replace(/^'(.*)'$/, "$1") || null;
+}

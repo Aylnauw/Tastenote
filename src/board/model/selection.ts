@@ -24,3 +24,15 @@ export function pruneEdgeSelection(nodes: BoardNode[], edges: Edge[]): Edge[] {
   if (!edges.some(stale)) return edges;
   return edges.map((e) => (stale(e) ? { ...e, selected: false } : e));
 }
+
+type Selectable = { id: string; selected?: boolean };
+
+/** Nothing selected. An item that was not selected stays the same object. */
+export function deselect<T extends Selectable>(items: T[]): T[] {
+  return items.map((x) => (x.selected ? { ...x, selected: false } : x));
+}
+
+/** Only `id` selected (null: none). An item whose selection does not change stays the same object. */
+export function selectOnly<T extends Selectable>(items: T[], id: string | null): T[] {
+  return items.map((x) => (x.selected === (x.id === id) ? x : { ...x, selected: x.id === id }));
+}

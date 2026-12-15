@@ -3,7 +3,7 @@ import { demoNodes } from "../demo";
 import { nodeRect } from "./rects";
 import type { Edge } from "@xyflow/react";
 import type { BoardNode } from "../types";
-import { pruneEdgeSelection, selectionBounds } from "./selection";
+import { deselect, pruneEdgeSelection, selectionBounds, selectOnly } from "./selection";
 
 describe("selectionBounds", () => {
   it("is the union of the selected rects", () => {
@@ -47,5 +47,29 @@ describe("pruneEdgeSelection", () => {
   it("keeps an edge selected alone", () => {
     const edges = edge(true);
     expect(pruneEdgeSelection(sel([]), edges)).toBe(edges);
+  });
+});
+
+describe("selectOnly", () => {
+  it("selects one item and clears the rest", () => {
+    const out = selectOnly([{ id: "a", selected: true }, { id: "b" }], "b");
+    expect(out.map((x) => x.selected)).toEqual([false, true]);
+  });
+  it("clears all for null", () => {
+    expect(selectOnly([{ id: "a", selected: true }, { id: "b" }], null).map((x) => x.selected)).toEqual([false, false]);
+  });
+  it("keeps the objects whose selection does not change", () => {
+    const items = [{ id: "a", selected: true }, { id: "b", selected: false }, { id: "c", selected: true }];
+    const out = selectOnly(items, "a");
+    expect([out[0] === items[0], out[1] === items[1], out[2].selected]).toEqual([true, true, false]);
+  });
+});
+
+describe("deselect", () => {
+  it("clears the selection and keeps every other object", () => {
+    const items: { id: string; selected?: boolean }[] = [{ id: "a", selected: true }, { id: "b" }];
+    const out = deselect(items);
+    expect(out[0].selected).toBe(false);
+    expect(out[1]).toBe(items[1]);
   });
 });

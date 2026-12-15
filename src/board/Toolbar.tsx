@@ -17,7 +17,10 @@ const GROUPS: Entry[][] = [
     { id: "shape", label: "Shape", key: "R" },
     { id: "emoji", label: "Emoji", key: "E" },
   ],
-  [{ id: "comment", label: "Comment", key: "C" }],
+  [
+    { id: "comment", label: "Comment", key: "C" },
+    { id: "pin", label: "Pin", key: "I" },
+  ],
 ];
 
 export const EMOJIS = ["👍", "👎", "❤️", "🔥", "✨", "👀", "💡", "⭐", "✅", "❌", "❓", "🎯", "🎬", "🎨", "😍", "🤔"];

@@ -1,0 +1,43 @@
+/* The web panel (M12, look A): docked on the right, under the title bar. */
+.wp { position: fixed; top: var(--tb-h); right: 0; bottom: 0; z-index: 9; display: flex; flex-direction: column; background: var(--side); border-left: 1px solid #262626; color: var(--fg); }
+.wp:focus { outline: none; }
+.wp-bar { display: flex; align-items: center; gap: 4px; padding: 0 8px; height: 44px; flex: none; }
+.wp-second { height: 40px; border-bottom: 1px solid #262626; }
+.wp-b { height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--fg); font: inherit; white-space: nowrap; cursor: pointer; }
+.wp-b:hover:not(:disabled) { background: var(--row-hover); }
+.wp-b:disabled { color: #5f5f5f; cursor: default; }
+.wp-b:focus-visible, .wp-seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.wp-b .ic { width: 15px; height: 15px; }
+.wp-b.wp-t { padding: 0 10px; background: var(--row-hover); font-size: 12.5px; }
+.wp-b.wp-t:hover:not(:disabled) { background: var(--row-sel); }
+.wp-b.wp-go { padding: 0 11px; background: var(--blue); color: #10151d; font-size: 12.5px; font-weight: 600; }
+.wp-b.wp-go:hover:not(:disabled) { background: #73aaf7; }
+.wp-b.wp-go:disabled { background: var(--row-hover); }
+.wp-b.wp-go:disabled, .wp-b.wp-go:disabled:hover { color: #5f5f5f; }
+.wp-addr { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 7px; background: var(--field); font-size: 12.5px; color: var(--fg-2); }
+.wp-addr .ic { width: 13px; height: 13px; flex: none; }
+.wp-addr span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wp-addr b { font-weight: 400; color: var(--fg); }
+.wp-addr[data-loading] { box-shadow: inset 0 -2px 0 var(--blue); }
+.wp-gap { flex: 1; }
+.wp-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--field); flex: none; }
+.wp-seg button { height: 24px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.wp-seg button[aria-pressed="true"] { background: var(--row-sel); color: var(--fg); }
+.wp-view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.wp-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.wp-none { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--canvas); text-align: center; padding: 24px; }
+.wp-none b { font-size: 15px; font-weight: 600; }
+.wp-none p { margin: 0; color: var(--fg-3); max-width: 340px; overflow-wrap: anywhere; }
+.wp-none p.wp-where { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wp-none div { display: flex; gap: 6px; margin-top: 6px; }
+.pv.wp-read { position: absolute; inset: 0; }
+.wp-read .cm-scroller { justify-content: flex-start; font-size: 14.5px; }
+.wp-read .cm-content { padding: 28px 36px 64px; }
+.wp-read .cm-h1 { font-size: 24px; line-height: 1.3; }
+.wp-read .cm-h2 { font-size: 16px; }
+
+/* The board gives the panel the right panel's place and stays usable beside it. */
+.body.web-open { --pr: var(--web-w); }
+.body.web-open > .side-r { visibility: hidden; }
+.body.web-open .zoom { display: none; }
+.body.web-open .ingest-notice { max-width: calc(100% - var(--pl, 0px) - var(--pr, 0px) - 24px); }

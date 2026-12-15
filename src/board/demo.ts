@@ -8,16 +8,21 @@ import type { BoardNode, MediaData } from "./types";
 const FRAME_PAD = 22;
 const hvid: MediaData = {
   kind: "Video", name: "Opus 5.5 Reel.mp4", file: "Opus 5.5 Reel.jpg", src: "/demo/vid-horizontal.jpg", tw: 280, ar: 9 / 16,
-  frame: "F 0060 / 0450", verdict: "like",
+  frame: "F 0060 / 0450", verdict: null,
+  pins: [{ id: "p-demo0001", kind: "steal", text: "Two tones in the headline: white first, then red.", x: 0.5, y: 0.55 }],
 };
 const vid: MediaData = {
   kind: "Video", name: "what-if-gravity-reversed.mp4", file: "what-if-gravity-reversed.jpg", src: "/demo/vid-vertical.jpg", tw: 148, ar: 16 / 9,
-  frame: "F 0270 / 0810", playing: true, verdict: "like",
-  reason: "The gag reads in one second. HUD numbers on the left give the fall a sense of scale.",
+  frame: "F 0270 / 0810", playing: true, verdict: null,
+  pins: [
+    { id: "p-demo0002", kind: "steal", text: "The gag reads in one second." },
+    { id: "p-demo0003", kind: "steal", text: "HUD numbers on the left give the fall a sense of scale.", x: 0.2, y: 0.75 },
+  ],
 };
 const img: MediaData = {
   kind: "Image", name: "APC_0057.jpg", file: "APC_0057.jpg", src: "/demo/image.jpg", tw: 132, ar: 5 / 4,
-  verdict: "dislike",
+  verdict: null,
+  pins: [{ id: "p-demo0004", kind: "skip", text: "The grain at the bottom is too rough.", x: 0.5, y: 0.9 }],
 };
 const psd: MediaData = {
   kind: "PSD", name: "Liquid.psd", file: "Liquid.png", src: "/demo/psd.png", tw: 104, ar: 16 / 9,

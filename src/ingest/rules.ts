@@ -2,6 +2,10 @@ import type { MediaData } from "../board/types";
 
 const VIDEO_EXT = new Set(["mp4", "mov", "m4v", "webm", "mkv", "avi"]);
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff"]);
+export const AUDIO_EXT = new Set(["mp3", "m4a", "wav", "aac", "aiff", "aif", "flac", "opus", "ogg"]);
+/** An audio card is wide and low (280×64), whatever its file. */
+export const AUDIO_TW = 280;
+export const AUDIO_AR = 64 / AUDIO_TW;
 const NAME_MAX = 80;
 
 /** Kind from the extension; null for anything Tastenote does not take (including .md). */
@@ -10,6 +14,7 @@ export function kindOf(file: string): MediaData["kind"] | null {
   if (dot < 0) return null;
   const ext = file.slice(dot + 1).toLowerCase();
   if (VIDEO_EXT.has(ext)) return "Video";
+  if (AUDIO_EXT.has(ext)) return "Audio";
   if (IMAGE_EXT.has(ext)) return "Image";
   if (ext === "psd") return "PSD";
   if (ext === "ai") return "AI";
@@ -57,5 +62,5 @@ export function linkMdName(url: string, taken: Set<string>): string {
 export function skippedText(names: string[]): string {
   const [a, b] = names.map((n) => (n === "" ? "1 item" : n));
   const list = names.length === 1 ? a : names.length === 2 ? `${a} and ${b}` : `${a}, ${b} and ${names.length - 2} more`;
-  return `Skipped ${list}. Tastenote takes video, images, PSD and AI.`;
+  return `Skipped ${list}. Tastenote takes video, sound, images, PSD and AI.`;
 }

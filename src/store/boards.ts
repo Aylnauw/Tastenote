@@ -1,15 +1,37 @@
 import type { Edge } from "@xyflow/react";
 import { demoEdges, demoNodes } from "../board/demo";
+import { SAVED_DIR } from "./savedFiles";
+import { TRANSCRIPTS_DIR } from "./transcript";
 import type { BoardNode, BoardRef, InboxItem } from "../board/types";
-import { today } from "../ingest/rules";
-import { type BoardFile, fromFiles, mergeMd, planWrites, toFiles } from "./format";
+import { kindOf, today } from "../ingest/rules";
+import { CHANGES_DIR, type ChangeRecord, isChangeId, newestFirst, parseChange } from "./changes";
+import { type BoardFile, fromFiles, looseInbox, mergeMd, pictureOf, planWrites, toFiles } from "./format";
 import type { BoardFs } from "./fs";
+import { viewOf } from "./live";
+import { mergeBoard, parseBoard, type RawBoard } from "./merge";
+import { fold } from "./text";
 
 export type { BoardRef };
 
 // A board is a folder in the references root: originals, "<original>.md" and board.json.
 
-export type LoadedBoard = { name: string; nodes: BoardNode[]; edges: Edge[]; inbox: InboxItem[]; known: Map<string, string> };
+/** What a board folder holds besides board.json. `stamps`: per md, what its listing said when it was read. */
+export type Scan = {
+  files: Set<string>;
+  sizes: Map<string, number>;
+  thumbs: Set<string>;
+  /** The names in "Saved pages". */
+  saved: Set<string>;
+  /** The names in "Transcripts". */
+  transcripts: Set<string>;
+  md: Map<string, string>;
+  unreadable: string[];
+  stamps: Map<string, string>;
+};
+export const emptyScan = (): Scan => ({ files: new Set(), sizes: new Map(), thumbs: new Set(), saved: new Set(), transcripts: new Set(), md: new Map(), unreadable: [], stamps: new Map() });
+
+/** `base`: board.json as last synced, as the app would write it. `scan`: the folder as read. */
+export type LoadedBoard = { name: string; nodes: BoardNode[]; edges: Edge[]; inbox: InboxItem[]; known: Map<string, string>; base: BoardFile; scan: Scan };
 
 const BOARD_JSON = "board.json";
 const DEMO_BOARD = "Motion refs, Dec";
@@ -37,9 +59,9 @@ export function safeBoardName(raw: string): string | null {
 }
 
 /** macOS folders compare without case (and Unicode normalization). */
-const sameName = (a: string, b: string) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+const sameName = (a: string, b: string) => fold(a) === fold(b);
 
-/** Board folders, newest board.json first; thumb is the first media card whose original is there. */
+/** Board folders, newest board.json first; thumb is the picture of the first media card whose original is there. */
 export async function listBoards(fs: BoardFs): Promise<BoardRef[]> {
   const dirs = (await fs.list("")).filter((e) => e.isDir && !e.name.startsWith("."));
   const rows = await Promise.all(
@@ -49,7 +71,9 @@ export async function listBoards(fs: BoardFs): Promise<BoardRef[]> {
       const files = new Set(entries.filter((e) => !e.isDir).map((e) => e.name));
       const json = entries.find((e) => e.name === BOARD_JSON && !e.isDir);
       const text = json ? await readOrMark(fs, join(d.name, BOARD_JSON)) : null;
-      const thumb = text === UNREADABLE ? null : boardThumb(text, files);
+      const shown = text === UNREADABLE ? null : boardThumb(text, files);
+      const previews = shown && kindOf(shown) !== "Image" ? await fs.list(join(d.name, ".thumbs")).catch(() => []) : [];
+      const thumb = shown && pictureOf(shown, new Set(previews.map((e) => e.name)));
       const ref: BoardRef = { id: d.name, name: d.name, thumb: thumb && fs.fileUrl(join(d.name, thumb)) };
       return { ref, mtime: json?.mtimeMs ?? 0 };
     }),
@@ -58,7 +82,7 @@ export async function listBoards(fs: BoardFs): Promise<BoardRef[]> {
   return rows.map((r) => r.ref);
 }
 
-/** File name of the image shown for the first media card that is present, or null. */
+/** File name of the original (a link: its picture) of the first media card that is present, or null. */
 function boardThumb(text: string | null, files: Set<string>): string | null {
   if (text === null) return null;
   let b: unknown;
@@ -72,10 +96,67 @@ function boardThumb(text: string | null, files: Set<string>): string | null {
   for (const n of nodes as Record<string, unknown>[]) {
     if (!n || n.type !== "media" || typeof n.file !== "string") continue;
     const shown = n.file.endsWith(".md") ? n.thumb : n.file;
-    if (typeof shown === "string" && files.has(shown)) return shown;
+    // A sound has no picture.
+    if (typeof shown === "string" && files.has(shown) && kindOf(shown) !== "Audio") return shown;
   }
   return null;
 }
+
+/** Lists a board folder and reads its md files; one whose size and date are as in `prev` is not read again. */
+export async function scanBoard(fs: BoardFs, name: string, prev: Scan = emptyScan()): Promise<Scan> {
+  const [entries, thumbs, saved, transcripts] = await Promise.all([fs.list(name), fs.list(join(name, ".thumbs")).catch(() => []), fs.list(join(name, SAVED_DIR)).catch(() => []), fs.list(join(name, TRANSCRIPTS_DIR)).catch(() => [])]);
+  const plain = entries.filter((e) => !e.isDir);
+  const out: Scan = {
+    ...emptyScan(),
+    files: new Set(plain.map((e) => e.name)),
+    sizes: new Map(plain.map((e) => [e.name, e.size])),
+    thumbs: new Set(thumbs.filter((e) => !e.isDir).map((e) => e.name)),
+    saved: new Set(saved.filter((e) => !e.isDir).map((e) => e.name)),
+    transcripts: new Set(transcripts.filter((e) => !e.isDir && e.name.endsWith(".md")).map((e) => e.name)),
+  };
+  const mds = plain.filter((e) => e.name.endsWith(".md"));
+  const texts = await Promise.all(
+    mds.map(({ name: f, mtimeMs, size }) => {
+      const old = prev.md.get(f);
+      return old !== undefined && prev.stamps.get(f) === `${mtimeMs}:${size}` ? old : readOrMark(fs, join(name, f));
+    }),
+  );
+  mds.forEach(({ name: f, mtimeMs, size }, i) => {
+    const t = texts[i];
+    if (t === UNREADABLE) out.unreadable.push(f);
+    else if (t !== null) {
+      out.md.set(f, t);
+      out.stamps.set(f, `${mtimeMs}:${size}`);
+    }
+  });
+  return out;
+}
+
+/**
+ * What Claude did to the board, newest first. Records never change once written, so those in `prev`
+ * are not read again; the same array when nothing is new. One that cannot be read is left out.
+ */
+export async function readChanges(fs: BoardFs, name: string, prev: ChangeRecord[] = []): Promise<ChangeRecord[]> {
+  const dir = join(name, CHANGES_DIR);
+  const old = new Map(prev.map((c) => [c.id, c]));
+  const ids = (await fs.list(dir).catch(() => [])).filter((e) => !e.isDir && e.name.endsWith(".json")).map((e) => e.name.slice(0, -5)).filter(isChangeId);
+  if (ids.length === prev.length && ids.every((id) => old.has(id))) return prev;
+  const all = await Promise.all(
+    ids.map(async (id) => {
+      const text = old.has(id) ? null : await fs.readText(join(dir, `${id}.json`)).catch(() => null);
+      const c = old.get(id) ?? (text === null ? null : parseChange(text));
+      return c?.id === id ? c : null;
+    }),
+  );
+  return all.filter((c) => c !== null).sort(newestFirst);
+}
+
+/** An Inbox item for every loose file the scan found, those a card uses included (the screen leaves those out as the cards change). */
+export const inboxOf = (fs: BoardFs, name: string, { files, thumbs }: Scan): InboxItem[] => looseInbox(files, (f) => fs.fileUrl(join(name, f)), thumbs);
+
+/** Cards, arrows and inbox for a board.json of folder `name` with what `scan` found there. */
+export const buildBoard = (fs: BoardFs, name: string, board: unknown, { md, files, sizes, thumbs, saved }: Scan) =>
+  fromFiles({ board, md, files, sizes, thumbs, saved, fileUrl: (f) => fs.fileUrl(join(name, f)) });
 
 /**
  * Reads a board folder. A broken or unreadable board.json is moved to "board.json.<stamp>.bak"
@@ -83,32 +164,17 @@ function boardThumb(text: string | null, files: Set<string>): string | null {
  * card without md values and is never written by this session.
  */
 export async function loadBoard(fs: BoardFs, name: string): Promise<LoadedBoard> {
-  const entries = await fs.list(name);
-  const files = new Set(entries.filter((e) => !e.isDir).map((e) => e.name));
-  const mdNames = [...files].filter((f) => f.endsWith(".md"));
-  const [board, texts] = await Promise.all([
-    files.has(BOARD_JSON) ? readOrMark(fs, join(name, BOARD_JSON)) : Promise.resolve(null),
-    Promise.all(mdNames.map((f) => readOrMark(fs, join(name, f)))),
-  ]);
-  const md = new Map<string, string>();
-  const unreadable: string[] = [];
-  mdNames.forEach((f, i) => {
-    const t = texts[i];
-    if (t === UNREADABLE) unreadable.push(f);
-    else if (t !== null) md.set(f, t);
-  });
-
+  const scan = await scanBoard(fs, name);
+  const board = scan.files.has(BOARD_JSON) ? await readOrMark(fs, join(name, BOARD_JSON)) : null;
   // UNREADABLE is not JSON, so fromFiles takes that board.json as broken.
-  const sizes = new Map(entries.filter((e) => !e.isDir).map((e) => [e.name, e.size]));
-  const thumbs = new Set((await fs.list(join(name, ".thumbs")).catch(() => [])).filter((e) => !e.isDir).map((e) => e.name));
-  const r = fromFiles({ board, md, files, sizes, thumbs, fileUrl: (f) => fs.fileUrl(join(name, f)) });
+  const r = buildBoard(fs, name, board, scan);
   let known = r.known;
-  for (const f of unreadable) known.set(f, UNREADABLE);
+  for (const f of scan.unreadable) known.set(f, UNREADABLE);
   if (r.broken) {
-    await fs.rename(join(name, BOARD_JSON), join(name, backupName(files)));
+    await fs.rename(join(name, BOARD_JSON), join(name, backupName(scan.files)));
     known = await saveBoard(fs, name, r.nodes, r.edges, known);
   }
-  return { name, nodes: r.nodes, edges: r.edges, inbox: r.inbox, known };
+  return { name, nodes: r.nodes, edges: r.edges, inbox: r.inbox, known, base: toFiles(r.nodes, r.edges).board, scan };
 }
 
 /** "board.json.<YYYYMMDD-HHmmss>.bak" (local time), with "-2", "-3"… if that name is taken. */
@@ -121,22 +187,15 @@ function backupName(files: Set<string>, now = new Date()): string {
 }
 
 /**
- * Writes each card's md the app changed since `known` (what it last read or wrote for that md), then
- * board.json. The md on disk is read again first and merged (mergeMd): the app's changes go in, an
- * edit made outside the app meanwhile stays. An md the app did not change is never written, nor one
- * it cannot read now: the save then rejects once the rest is written, so it shows "Not saved" and is
- * tried again. A missing md is written whole. Returns the new `known`.
+ * Writes each card's md the app changed since `known` (what it last read or wrote for that md). The
+ * md on disk is read again first and merged (mergeMd): the app's changes go in, an edit made outside
+ * the app meanwhile stays. An md the app did not change is never written, nor one it cannot read
+ * now: those are named in `unread`. A missing md is written whole. Returns the new `known`.
  */
-export async function saveBoard(
-  fs: BoardFs,
-  name: string,
-  nodes: BoardNode[],
-  edges: Edge[],
-  known: Map<string, string>,
-): Promise<Map<string, string>> {
-  const { board, md, read } = toFiles(nodes, edges);
+async function writeMds(fs: BoardFs, name: string, { md, read }: ReturnType<typeof toFiles>, known: Map<string, string>) {
   const next = new Map(known);
   const unread: string[] = [];
+  const failed: [string, unknown][] = [];
   await Promise.all(
     planWrites(md, known).map(async (f) => {
       const prev = known.get(f);
@@ -149,17 +208,123 @@ export async function saveBoard(
         return;
       }
       const text = disk === null ? ours : mergeMd(prev ?? read.get(f), ours, disk);
-      if (text !== null && text !== disk) await fs.writeText(join(name, f), text);
+      try {
+        if (text !== null && text !== disk) await fs.writeText(join(name, f), text);
+      } catch (e) {
+        // This one stays as it was known; the others that went through are kept in `next`, so a value set back later is written too.
+        failed.push([f, e]);
+        return;
+      }
       next.set(f, ours);
     }),
   );
-  await fs.writeText(join(name, BOARD_JSON), boardText(board));
-  // Everything else is on disk; failing shows "Not saved" and keeps the save pending (a retry merges again, no harm).
-  if (unread.length) throw new Error(`could not read ${unread.sort().join(", ")}; not saved`);
-  return next;
+  return { known: next, unread, failed };
 }
 
-const boardText = (b: BoardFile) => `${JSON.stringify(b, null, 2)}\n`;
+/** Everything else is on disk; failing shows "Not saved" and keeps the save pending (a retry merges again, no harm). */
+export class UnreadError extends Error {
+  /** The md files that could not be read, sorted. */
+  readonly files: string[];
+  constructor(unread: string[]) {
+    const files = [...unread].sort();
+    super(`could not read ${files.join(", ")}; not saved`);
+    this.name = "UnreadError";
+    this.files = files;
+  }
+}
+const unreadError = (unread: string[]) => new UnreadError(unread);
+
+/** Some md could not be written; the rest of the save went through, and the failed ones are tried again by the next save. */
+export class WriteError extends Error {
+  readonly files: string[];
+  constructor(failed: [string, unknown][]) {
+    const files = failed.map(([f]) => f).sort();
+    super(`could not write ${files.join(", ")}: ${String(failed[0][1])}`);
+    this.name = "WriteError";
+    this.files = files;
+  }
+}
+
+/** board.json could not be written after some md files were: what did go through is in `known`, so nothing in between is forgotten. */
+export class HalfSaved extends Error {
+  constructor(readonly known: Map<string, string>, readonly reason: unknown) {
+    super(`board.json not saved: ${String(reason)}`);
+    this.name = "HalfSaved";
+  }
+}
+
+/**
+ * Writes a board whole, over whatever board.json holds: only for a folder no one else writes yet
+ * (the demo seed, a board just rebuilt). The open board is saved with `pushBoard`.
+ */
+export async function saveBoard(
+  fs: BoardFs,
+  name: string,
+  nodes: BoardNode[],
+  edges: Edge[],
+  known: Map<string, string>,
+): Promise<Map<string, string>> {
+  const out = toFiles(nodes, edges);
+  const r = await writeMds(fs, name, out, known);
+  await fs.writeText(join(name, BOARD_JSON), boardText(out.board));
+  if (r.unread.length) throw unreadError(r.unread);
+  if (r.failed.length) throw new WriteError(r.failed);
+  return r.known;
+}
+
+/** `disk`: board.json after the save, with what others wrote. `error`: some md could not be written; save again. */
+export type Pushed = { known: Map<string, string>; pushed: BoardFile; disk: BoardFile; error?: Error };
+
+/**
+ * Saves the open board: the app's changes since `base` go into the board.json that is on disk now
+ * (mergeBoard), so what Claude wrote meanwhile stays. Nothing new, nothing written. A board.json that
+ * broke on disk is copied to a ".bak" first. A board folder that is gone is not made again: rejects.
+ */
+export async function pushBoard(
+  fs: BoardFs,
+  name: string,
+  nodes: BoardNode[],
+  edges: Edge[],
+  known: Map<string, string>,
+  base: BoardFile,
+): Promise<Pushed> {
+  const out = toFiles(nodes, edges);
+  const rel = join(name, BOARD_JSON);
+  let text = await fs.readText(rel);
+  if (text === null && !(await fs.list("")).some((e) => e.isDir && e.name === name)) throw new Error(`board folder is gone: ${name}`);
+  const r = await writeMds(fs, name, out, known);
+  try {
+    for (let tries = 0; ; tries++) {
+      const next = await mergedText(fs, name, text, base, out.board);
+      if (next === text) break;
+      const s = await fs.swapText(rel, text, next);
+      text = s.current;
+      if (s.ok) break;
+      if (tries > 50) throw new Error("board.json keeps changing; not saved");
+    }
+  } catch (e) {
+    // The md files that were written stay known: a value set back by hand must be written over them.
+    throw new HalfSaved(r.known, e);
+  }
+  const error = r.unread.length ? unreadError(r.unread) : r.failed.length ? new WriteError(r.failed) : undefined;
+  return { known: r.known, pushed: out.board, disk: viewOf(text) ?? out.board, ...(error ? { error } : {}) };
+}
+
+/** board.json with the app's changes in; `text` itself when it needs none. */
+async function mergedText(fs: BoardFs, name: string, text: string | null, base: BoardFile, ours: BoardFile): Promise<string> {
+  if (text === null) return boardText(ours);
+  const theirs = parseBoard(text);
+  if (theirs === null) {
+    const names = new Set((await fs.list(name)).map((e) => e.name));
+    await fs.writeText(join(name, backupName(names)), text);
+    return boardText(ours);
+  }
+  const m = mergeBoard(base as unknown as RawBoard, ours as unknown as RawBoard, theirs);
+  return m.changed ? boardText(m.board) : text;
+}
+
+/** A board.json's text as the app writes it. */
+export const boardText = (b: BoardFile | RawBoard) => `${JSON.stringify(b, null, 2)}\n`;
 
 /** New folder with an empty board.json. Names that differ only in case count as taken. */
 export async function createBoard(
@@ -209,19 +374,27 @@ export async function renameBoard(fs: BoardFs, from: string, raw: string, existi
   return { ok: true, name };
 }
 
-/** What a board holds, for the delete confirmation: media cards in board.json and the files in the folder. */
-export async function boardCounts(fs: BoardFs, name: string): Promise<{ cards: number; files: number }> {
+/** What a board holds, for the delete confirmation: what is on its canvas by kind, and the files in the folder. */
+export type BoardCounts = { cards: number; notes: number; comments: number; frames: number; drawings: number; pages: number; files: number };
+
+export async function boardCounts(fs: BoardFs, name: string): Promise<BoardCounts> {
   const entries = await fs.list(name).catch(() => []);
   const files = entries.filter((e) => !e.isDir && !e.name.startsWith(".") && e.name !== BOARD_JSON && !e.name.endsWith(".bak")).length;
-  let cards = 0;
+  const out: BoardCounts = { cards: 0, notes: 0, comments: 0, frames: 0, drawings: 0, pages: 0, files };
+  const key = { media: "cards", memo: "notes", comment: "comments", frame: "frames", ink: "drawings", page: "pages" } as const;
   try {
     const text = await fs.readText(join(name, BOARD_JSON));
     const nodes = text === null ? null : (JSON.parse(text) as { nodes?: unknown }).nodes;
-    if (Array.isArray(nodes)) cards = nodes.filter((n) => (n as { type?: unknown } | null)?.type === "media").length;
+    if (Array.isArray(nodes)) {
+      for (const n of nodes) {
+        const type = (n as { type?: unknown } | null)?.type;
+        if (typeof type === "string" && type in key) out[key[type as keyof typeof key]]++;
+      }
+    }
   } catch {
-    // unreadable board.json: no cards counted
+    // unreadable board.json: nothing counted on the canvas
   }
-  return { cards, files };
+  return out;
 }
 
 /** The board to open once `deleted` is gone: the first of the rest (the list is newest first), or null. */
@@ -295,18 +468,18 @@ export async function renameOpenBoard(
 
 /**
  * Moves the board that is open to the Trash. Order: pending save is flushed -> `guard.freeze()` ->
- * trash. Stays frozen after a successful trash (the caller opens another board, which thaws); a
+ * trash; says where the folder lies in the Trash (null: it was gone already). Stays frozen after a successful trash (the caller opens another board, which thaws); a
  * refused or failed trash (the folder still there) thaws at once and rethrows; a folder already gone stays frozen.
  */
-export async function trashOpenBoard(fs: BoardFs, flush: () => Promise<void>, guard: SaveGuard, name: string): Promise<void> {
+export async function trashOpenBoard(fs: BoardFs, flush: () => Promise<void>, guard: SaveGuard, name: string): Promise<string | null> {
   await flush();
   guard.freeze();
   try {
-    await fs.trashBoard(name);
+    return await fs.trashBoard(name);
   } catch (e) {
     // A folder that is already gone counts as trashed: the board on screen must stay frozen.
     const gone = !(await fs.list("").catch(() => [{ name, isDir: true }])).some((x) => x.isDir && x.name === name);
-    if (gone) return;
+    if (gone) return null;
     guard.thaw();
     throw e;
   }

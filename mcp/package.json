@@ -1,6 +1,6 @@
 {
   "name": "tastenote-mcp",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,7 @@
     "tastenote-mcp": "dist/tastenote-mcp.js"
   },
   "scripts": {
-    "build": "vite build && node scripts/finish-build.mjs",
+    "build": "vite build && node scripts/finish-build.mjs && node scripts/build-helper.mjs",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && vitest run"
   },

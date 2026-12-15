@@ -1,4 +1,4 @@
-export type Tool = "select" | "hand" | "text" | "frame" | "memo" | "pen" | "connector" | "shape" | "emoji" | "comment";
+export type Tool = "select" | "hand" | "text" | "frame" | "memo" | "pen" | "connector" | "shape" | "emoji" | "comment" | "pin";
 export type UiState = { tool: Tool; leftOpen: boolean; rightOpen: boolean };
 export const initialUi: UiState = { tool: "select", leftOpen: true, rightOpen: true };
 
@@ -38,22 +38,6 @@ export function isComposingKey(e: { isComposing?: boolean; keyCode?: number }): 
   return e.isComposing === true || e.keyCode === 229;
 }
 
-/**
- * Enter in the queue's reason field. `pass`: let the browser have it (Shift+Enter newline, Chrome's IME
- * confirm). `submit`: save and move on now. `late`: WebKit ends the composition first and then reports
- * the same Enter as keyCode 229, which still types a line break; let the commit land, drop that break,
- * then save and move on.
- */
-export function reasonEnter(e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }): "pass" | "submit" | "late" {
-  if (e.key !== "Enter" || e.shiftKey || e.isComposing === true) return "pass";
-  return e.keyCode === 229 ? "late" : "submit";
-}
-
-/** `value` without the line break typed just before `caret`, if there is one. */
-export function dropTypedBreak(value: string, caret: number): string {
-  return caret > 0 && value[caret - 1] === "\n" ? value.slice(0, caret - 1) + value.slice(caret) : value;
-}
-
 export function isTypingTarget(target: unknown): boolean {
   if (!target || typeof target !== "object") return false;
   const t = target as { tagName?: unknown; isContentEditable?: unknown };
@@ -91,16 +75,16 @@ export function isDeleteKey(e: KeyLike): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
   if (isComposingKey(e)) return false;
   if (isTypingTarget(e.target)) return false;
-  // On a focused button in the right panel (Inspector, reason queue) the key is not the board's;
+  // On a focused button in the right panel the key is not the board's;
   // layer rows in the left panel are buttons too and still delete (M5b).
   return !(isPressTarget(e.target) && inRightPanel(e.target));
 }
 
 const TOOL_BY_CODE: Record<string, Tool> = {
-  KeyV: "select", KeyH: "hand", KeyT: "text", KeyF: "frame", KeyN: "memo", KeyP: "pen", KeyL: "connector", KeyS: "memo", KeyR: "shape", KeyE: "emoji", KeyC: "comment",
+  KeyV: "select", KeyH: "hand", KeyT: "text", KeyF: "frame", KeyN: "memo", KeyP: "pen", KeyL: "connector", KeyS: "memo", KeyR: "shape", KeyE: "emoji", KeyC: "comment", KeyI: "pin",
 };
 const TOOL_BY_KEY: Record<string, Tool> = {
-  v: "select", h: "hand", t: "text", f: "frame", n: "memo", p: "pen", l: "connector", s: "memo", r: "shape", e: "emoji", c: "comment",
+  v: "select", h: "hand", t: "text", f: "frame", n: "memo", p: "pen", l: "connector", s: "memo", r: "shape", e: "emoji", c: "comment", i: "pin",
 };
 
 export function keyToTool(e: KeyLike): Tool | null {
@@ -135,10 +119,23 @@ export function canvasProps(tool: Tool) {
     case "emoji":
     case "pen":
     case "comment":
+    case "pin":
       return { panOnDrag: pan, selectionOnDrag: false, elementsSelectable: false, nodesDraggable: false };
     case "connector":
       return { panOnDrag: dragPan, selectionOnDrag: false, elementsSelectable: true, nodesDraggable: false };
     default:
       return { panOnDrag: pan, selectionOnDrag: true, elementsSelectable: true, nodesDraggable: true };
   }
+}
+
+/** "Today, 14:32", "Yesterday, 09:05", "13 Dec, 14:32" (with the year when it is another one), local time. */
+export function whenText(at: string, now = new Date()): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  const day = (x: Date) => `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`;
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+  const date = day(d) === day(now) ? "Today" : day(d) === day(yesterday) ? "Yesterday" : `${d.getDate()} ${month}${d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`}`;
+  return `${date}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }

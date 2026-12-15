@@ -31,8 +31,3 @@ export function fitViewport(
     y: insets.top + (areaH - bh * zoom) / 2 - t * zoom,
   };
 }
-
-/** Keep cards at their screen position when the left panel opens or closes (canvas edge moves). */
-export function shiftForLeftPanel(vp: Viewport, opening: boolean, leftW = 248): Viewport {
-  return { ...vp, x: vp.x + (opening ? -leftW : leftW) };
-}

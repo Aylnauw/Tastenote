@@ -1,11 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { LeftTab } from "../wiki/useWiki";
 import { Icon } from "./icons";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PopMenu } from "./PopMenu";
 import { isComposingKey } from "./uiState";
 import type { BoardRef } from "./types";
+import type { BoardCounts } from "../store/boards";
 import { boardRowState, trashBody, trashTitle } from "./boardList";
 import { splitTail, visibleRows, type LayerRow } from "./layers";
+import { SlideThumb } from "./SlideThumb";
 
 type Props = {
   boards: BoardRef[];
@@ -15,12 +18,16 @@ type Props = {
   /** Makes an "Untitled" board and opens it; renaming is up to the user. */
   onNewBoard: () => void;
   onSearch: () => void;
+  onKeys: () => void;
+  /** Shows or hides the graph; absent where there is nothing to draw it from. */
+  onGraph?: () => void;
+  graphOpen?: boolean;
   /** Resolves to an error text, or null once the board is renamed. */
   onRenameBoard: (id: string, raw: string) => Promise<string | null>;
   /** Resolves to an error text, or null once the board is in the Trash. */
   onDeleteBoard: (id: string) => Promise<string | null>;
   /** Media cards and files a board holds, for the confirmation. */
-  onBoardCounts: (id: string) => Promise<{ cards: number; files: number }>;
+  onBoardCounts: (id: string) => Promise<BoardCounts>;
   rows: LayerRow[];
   selectedIds: string[];
   collapsed: Set<string>;
@@ -28,6 +35,16 @@ type Props = {
   onSelectRow: (row: LayerRow) => void;
   /** Selection seen at the last render; kept by the board so closing the panel does not reset it. */
   prevSelected: RefObject<string[]>;
+  tab: LeftTab;
+  onTab: (tab: LeftTab) => void;
+  /** Null until the wiki is open. */
+  onNewPage: (() => void) | null;
+  /** The Pages tab's list. */
+  pages: React.ReactNode;
+  /** The Ideas tab's list. */
+  ideas: React.ReactNode;
+  /** A page is shown in the board's place: the open board's row leads back to it. */
+  pageOpen: boolean;
 };
 
 /** A row's name: the head shrinks with an ellipsis, the last 12 characters (the extension) never do. */
@@ -118,7 +135,7 @@ function BoardNameRow({ initial = "", open = true, placeholder, onSubmit, onDone
           onFocus={(e) => e.currentTarget.select()}
           onChange={() => setError(null)}
           onKeyDown={(e) => {
-            if (isComposingKey({ isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode })) return;
+            if (isComposingKey(e.nativeEvent)) return;
             if (e.key === "Enter") { e.preventDefault(); void submit(e.currentTarget); }
             else if (e.key === "Escape") { e.preventDefault(); onDone(); }
           }}
@@ -133,7 +150,7 @@ function BoardNameRow({ initial = "", open = true, placeholder, onSubmit, onDone
   );
 }
 
-export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected }: Props) {
+export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onKeys, onGraph, graphOpen, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected, tab, onTab, onNewPage, pages, ideas, pageOpen }: Props) {
   const parents = useMemo(() => new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : []))), [rows]);
   const view = useMemo(
     () => visibleRows(rows, collapsed, selectedIds, prevSelected.current),
@@ -147,7 +164,7 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
   }, [view.collapsed, collapsed, selectedIds, onCollapsedChange, prevSelected]);
 
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<{ id: string; cards: number; files: number } | null>(null);
+  const [deleting, setDeleting] = useState<({ id: string } & BoardCounts) | null>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
 
   const toggle = (id: string) => {
@@ -160,16 +177,35 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
   return (
     <aside className="left">
       <div className="nav-actions">
-        <button type="button" className="nav-btn" onClick={onNewBoard}>
-          <Icon name="plus" />
-          <span>New board</span>
-        </button>
+        {(tab !== "pages" || onNewPage) && (
+          <button type="button" className="nav-btn" onClick={tab === "pages" ? onNewPage! : onNewBoard}>
+            <Icon name="plus" />
+            <span>{tab === "pages" ? "New page" : "New board"}</span>
+          </button>
+        )}
         <button type="button" className="nav-btn" title="Search (⌘K)" onClick={onSearch}>
           <Icon name="search" />
           <span>Search</span>
           <kbd>⌘K</kbd>
         </button>
+        {onGraph && (
+          <button type="button" className={graphOpen ? "nav-btn is-on" : "nav-btn"} aria-pressed={!!graphOpen} onClick={onGraph}>
+            <Icon name="graph" />
+            <span>Graph</span>
+          </button>
+        )}
       </div>
+      <div className="seg left-tabs" role="tablist" aria-label="Show">
+        <SlideThumb selector="button.on" />
+        {(["boards", "pages", "ideas"] as const).map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : undefined} onClick={() => onTab(t)}>
+            {t[0].toUpperCase() + t.slice(1)}
+          </button>
+        ))}
+      </div>
+      {tab === "pages" && <div className="pt-scroll">{pages}</div>}
+      {tab === "ideas" && <div className="pt-scroll">{ideas}</div>}
+      {tab === "boards" && (
       <div className="tree">
         <div className="side-h">Boards</div>
         {boards.map((b) => {
@@ -184,11 +220,11 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
                   <button
                     type="button"
                     className="ly-main"
-                    aria-current={open ? "true" : undefined}
-                    onClick={() => { if (!open) onOpenBoard(b.id); }}
+                    aria-current={open && !pageOpen ? "true" : undefined}
+                    onClick={() => { if (!open || pageOpen) onOpenBoard(b.id); }}
                     onDoubleClick={() => setRenaming(b.id)}
                   >
-                    {b.thumb ? <img src={b.thumb} alt="" /> : <span className="ly-thumb"><Icon name="frame" /></span>}
+                    {b.thumb ? <img src={b.thumb} alt="" /> : <span className="ly-thumb"><Icon name="board" /></span>}
                     <span>{b.name}</span>
                   </button>
                   <More of={b.name} onClick={(button) => setMenu({ id: b.id, anchor: button.getBoundingClientRect() })} />
@@ -225,6 +261,11 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
           );
         })}
       </div>
+      )}
+      <button type="button" className="keys-btn" onClick={onKeys}>
+        <span>Keyboard shortcuts</span>
+        <kbd>⌘/</kbd>
+      </button>
       {menu && (
         <PopMenu
           anchor={menu.anchor}
@@ -248,7 +289,7 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
       {deleting && (
         <ConfirmDialog
           title={trashTitle(deleting.id)}
-          body={trashBody(deleting.cards, deleting.files)}
+          body={trashBody(deleting)}
           confirmLabel="Move to Trash"
           onConfirm={async () => {
             const err = await onDeleteBoard(deleting.id);

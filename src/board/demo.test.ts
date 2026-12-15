@@ -43,8 +43,9 @@ describe("demo board", () => {
     expect(demoNodes.filter((n) => n.selected).map((n) => n.id)).toEqual(["vid"]);
   });
 
-  it("gives only vid a reason", () => {
-    const media = demoNodes.filter((n) => n.type === "media");
-    expect(media.filter((n) => (n.data as MediaData).reason).map((n) => n.id)).toEqual(["vid"]);
+  it("shows Steal and Skip pins, and no Like, Dislike or reason", () => {
+    const media = demoNodes.filter((n) => n.type === "media").map((n) => n.data as MediaData);
+    expect(media.flatMap((d) => d.pins ?? []).map((p) => p.kind)).toEqual(expect.arrayContaining(["steal", "skip"]));
+    expect(media.every((d) => d.verdict === null && !d.reason)).toBe(true);
   });
 });

@@ -1,23 +1,63 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
-import { search, type SearchHit } from "./search";
+import { isNamed, search, searchAway, searchIdeas, type SearchHit } from "./search";
 import type { BoardNode, BoardRef } from "./types";
+import type { Line } from "../store/transcript";
+import { type Look, wantedColor } from "../store/look";
 import { isComposingKey, isolateModalKey } from "./uiState";
+import { searchPages, type Wiki } from "../store/wiki";
+import { plain } from "../store/connect";
+import { type Idea, ideasPath } from "../store/ideas";
+import type { RefChoice, RefLooks } from "../wiki/refs";
 
 type Props = {
   nodes: BoardNode[];
   boards: BoardRef[];
   openBoard: string;
+  /** The wiki's pages, once it is open. */
+  wiki: Wiki | null;
+  /** A page is showing: pages come first. */
+  onPage: boolean;
   onPick: (hit: SearchHit) => void;
   onClose: () => void;
+  /** What is said on each card that has a transcript. */
+  said?: ReadonlyMap<string, readonly Line[]>;
+  /** What each card's picture looks like, once `onColor` has asked for it. */
+  looks?: ReadonlyMap<string, Look>;
+  onColor?: () => void;
+  ideas?: readonly Idea[];
+  /** The cards of every board, read when the dialog opens. */
+  cards?: RefLooks | null;
 };
 
-/** ⌘K: find a card on this board (name, reason, memo, comment) or another board. */
-export function SearchDialog({ nodes, boards, openBoard, onPick, onClose }: Props) {
+/** ⌘K: find a card (name, pin, memo, comment) on any board, an idea, a board or a page. */
+export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, onClose, said, looks, onColor, ideas = [], cards }: Props) {
+  const [away, setAway] = useState<RefChoice[]>([]);
+  useEffect(() => {
+    let live = true;
+    void cards?.all().then((c) => live && setAway(c), (e: unknown) => console.error("could not read the other boards", e));
+    return () => {
+      live = false;
+    };
+  }, [cards]);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const hits = useMemo(() => search(query, nodes, boards, openBoard), [query, nodes, boards, openBoard]);
+  const hits = useMemo(() => {
+    // The open board is found too: it may be behind a page or the graph.
+    const here = search(query, nodes, boards, query.trim() || onPage ? "" : openBoard, 30, said, looks);
+    // The ideas are found one by one, not as the page they are written on.
+    const found = wiki ? searchPages(wiki, query, 20).filter((p) => p.named || p.path !== ideasPath(wiki)) : [];
+    const pages = (named: boolean) => found.filter((p) => p.named === named).map((p): SearchHit => ({ kind: "page", id: p.path, icon: "file", title: p.title, detail: `Page · ${plain(p.line).replace(/^[-*>#\s]+(\[[ x]\] )?/, "") || p.path}` }));
+    const things = [...here, ...searchIdeas(query, ideas), ...searchAway(query, away, openBoard)];
+    // What is named so comes before a page that only mentions it.
+    const all = onPage ? [...pages(true), ...things, ...pages(false)] : [...things, ...pages(true), ...pages(false)];
+    return [...all.filter((h) => isNamed(query, h)), ...all.filter((h) => !isNamed(query, h))];
+  }, [query, nodes, boards, openBoard, wiki, onPage, said, looks, ideas, away]);
+  const asksColor = !!wantedColor(query);
+  useEffect(() => {
+    if (asksColor) onColor?.();
+  }, [asksColor]);
   const listRef = useRef<HTMLUListElement>(null);
   // Closing without a pick puts focus back where it was (the Search button or a card); a pick moves it on purpose.
   const [opener] = useState(() => {
@@ -52,13 +92,13 @@ export function SearchDialog({ nodes, boards, openBoard, onPick, onClose }: Prop
             aria-expanded="true"
             aria-controls="search-list"
             aria-activedescendant={hits[active] ? `search-${active}` : undefined}
-            placeholder="Search cards, notes and boards"
+            placeholder={wiki ? "Search cards, notes, ideas, boards and pages" : "Search cards, notes and boards"}
             spellCheck={false}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               isolateModalKey(e);
-              if (isComposingKey({ isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode })) return;
+              if (isComposingKey(e.nativeEvent)) return;
               if (e.key === "Escape") { e.preventDefault(); onClose(); }
               // The field is the dialog's only stop; Tab stays in it (arrows move through the results).
               if (e.key === "Tab") e.preventDefault();
@@ -86,7 +126,7 @@ export function SearchDialog({ nodes, boards, openBoard, onPick, onClose }: Prop
               {h.detail && <span className="search-detail">{h.detail}</span>}
             </li>
           ))}
-          {hits.length === 0 && <li className="search-empty">{query.trim() ? "Nothing matches." : "Type to find cards, notes and boards."}</li>}
+          {hits.length === 0 && <li className="search-empty">{query.trim() ? "Nothing matches." : wiki ? "Type to find cards, notes, ideas, boards and pages." : "Type to find cards, notes and boards."}</li>}
         </ul>
       </div>
     </div>,

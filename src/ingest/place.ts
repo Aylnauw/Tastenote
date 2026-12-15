@@ -3,10 +3,11 @@ import type { BoardNode, MediaData } from "../board/types";
 import { makeMemo } from "../board/model/edit";
 import { reparent } from "../board/model/frames";
 import { nodeRect } from "../board/model/rects";
+import { deselect } from "../board/model/selection";
 import { newId } from "../board/model/ids";
-import { parseMd } from "../store/format";
+import { frontValues, parseMd } from "../store/format";
 import type { Imported } from "../store/fs";
-import { kindOf, linkMdName, today } from "./rules";
+import { AUDIO_AR, AUDIO_TW, kindOf, linkMdName, today } from "./rules";
 
 /**
  * `mdText`: the item's md as already on disk (an inbox item's md); its values and lines are kept.
@@ -21,14 +22,12 @@ export type Incoming =
 function fromMd(text: string | undefined): Partial<MediaData> {
   if (text === undefined) return {};
   const { front, body } = parseMd(text);
-  const d: Partial<MediaData> = { mdText: text };
-  if (front.verdict) d.verdict = front.verdict;
-  if (front.reason) d.reason = front.reason;
-  if (front.source) d.source = front.source;
-  if (front.added) d.added = front.added;
-  if (body !== "") d.note = body;
-  return d;
+  return { mdText: text, ...(front.verdict && { verdict: front.verdict }), ...frontValues(front, body) };
 }
+
+/** What a card can play: a video or sound card whose file is one. */
+const playable = (kind: MediaData["kind"], file: string, url: (f: string) => string) =>
+  (kind === "Video" || kind === "Audio") && kindOf(file) === kind ? { play: url(file) } : {};
 
 /** A new card's long side; its first placeholder is 280×210. */
 export const LONG_SIDE = 280;
@@ -48,7 +47,7 @@ export function placeIncoming(
   opts: { fileUrl(f: string): string; taken: Set<string>; now?: Date; free?: boolean | "nudge" },
 ): BoardNode[] {
   const added = today(opts.now);
-  let out: BoardNode[] = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+  let out: BoardNode[] = deselect(nodes);
   // A new card's md is on disk only after autosave, so the cards' own names count too.
   const taken = new Set(opts.taken);
   for (const n of nodes) if (n.type === "media" && n.data.file) taken.add(n.data.file);
@@ -74,10 +73,14 @@ export function placeIncoming(
           bytes: size,
           fit: true,
           verdict: null,
-          ...(item.kind === "Video" && kindOf(file) === "Video" ? { play: opts.fileUrl(file) } : {}),
+          ...playable(item.kind, file, opts.fileUrl),
           ...fromMd(item.mdText),
           ...(item.source ? { source: item.source } : {}),
         };
+        if (item.kind === "Audio") {
+          const { fit: _f, ...fixed } = data;
+          data = { ...fixed, tw: AUDIO_TW, ar: AUDIO_AR };
+        }
       } else {
         const file = item.file ?? linkMdName(item.url, taken);
         taken.add(file);
@@ -92,12 +95,14 @@ export function placeIncoming(
           verdict: null,
           ...fromMd(item.mdText),
           ...(item.url ? { source: item.url } : {}),
+          // Pasted or dropped now (an md from disk or the Inbox contacts nothing).
+          ...(item.file === undefined && item.mdText === undefined ? { fetch: true as const } : {}),
         };
       }
       node = {
         id: newId("media", out),
         type: "media",
-        position: { x: c.x - TW / 2, y: c.y - (TW * AR) / 2 },
+        position: { x: c.x - data.tw / 2, y: c.y - (data.tw * data.ar) / 2 },
         selected: true,
         data,
       };
@@ -154,7 +159,7 @@ export function placeCopying(
   list: { name: string; kind: MediaData["kind"]; token: string }[],
   at: XYPosition,
 ): BoardNode[] {
-  let out: BoardNode[] = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+  let out: BoardNode[] = deselect(nodes);
   list.forEach((item, i) => {
     const c = { x: at.x + i * STEP, y: at.y + i * STEP };
     const node: BoardNode = {
@@ -162,7 +167,7 @@ export function placeCopying(
       type: "media",
       position: { x: c.x - TW / 2, y: c.y - (TW * AR) / 2 },
       selected: true,
-      data: { kind: item.kind, name: item.name, file: "", src: "", tw: TW, ar: AR, fit: true, verdict: null, copying: item.token },
+      data: { kind: item.kind, name: item.name, file: "", src: "", ...(item.kind === "Audio" ? { tw: AUDIO_TW, ar: AUDIO_AR } : { tw: TW, ar: AR, fit: true as const }), verdict: null, copying: item.token },
     };
     out = reparent([...out, node], node.id);
   });
@@ -186,7 +191,7 @@ export function fillCopied(nodes: BoardNode[], token: string, imported: Imported
         bytes: size,
         added: today(now),
         src: rest.kind === "Image" ? fileUrl(file) : "",
-        ...(rest.kind === "Video" && kindOf(file) === "Video" ? { play: fileUrl(file) } : {}),
+        ...playable(rest.kind, file, fileUrl),
       },
     } as BoardNode;
   });

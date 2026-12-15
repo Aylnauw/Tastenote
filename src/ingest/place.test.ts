@@ -236,3 +236,11 @@ test("a nudged drop on open canvas moves a little off a card it would cover", ()
   // It stays near where it was let go.
   expect(Math.hypot(added.position.x + w / 2, added.position.y + h / 2)).toBeLessThan(160);
 });
+
+test("a card taken from the Inbox again keeps the pins, the note, Like and Why its md holds (item 2)", () => {
+  const md = '---\nkind: "Image"\nadded: "2026-12-02"\nverdict: "like"\nreason: "the overshoot"\npins:\n  - {"id":"p-1a2b3c4d","kind":"steal","text":"the overshoot","x":0.4,"y":0.3}\n---\nfrom the phone\n';
+  const out = placeIncoming([], [file("a.png", "Image", { mdText: md })], { x: 0, y: 0 }, opts);
+  expect(media(out[0]).data).toMatchObject({ verdict: "like", reason: "the overshoot", note: "from the phone\n", pins: [{ id: "p-1a2b3c4d", kind: "steal", text: "the overshoot" }] });
+  const saved = toFiles(out, []).md.get("a.png.md")!;
+  expect(saved).toBe(md);
+});

@@ -1,6 +1,7 @@
 //! 레퍼런스 루트(`~/Assets/References`) 안에 갇힌 파일 명령.
 //! 렌더러 origin(http://localhost:14523)이 IPC를 쓰므로 모든 경로를 루트 기준으로 풀고 벗어나면 거절한다.
 
+use crate::ingest::io;
 use serde::Serialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -15,10 +16,6 @@ pub struct Entry {
     pub mtime_ms: u64,
     /// 파일 크기(바이트). 폴더는 0.
     pub size: u64,
-}
-
-fn io<T>(r: std::io::Result<T>) -> Result<T, String> {
-    r.map_err(|e| e.to_string())
 }
 
 /// 루트 기준 상대 경로를 풀어 절대 경로로 돌려준다. 빈 문자열은 루트.
@@ -118,6 +115,30 @@ pub fn write_text_in(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     write_atomic(&resolve_target(root, rel)?, text.as_bytes())
 }
 
+/// `swap_text`의 결과. `current`는 끝난 뒤 파일에 있는 글(없으면 null).
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Swapped {
+    pub ok: bool,
+    pub current: Option<String>,
+}
+
+/// 파일이 아직 `expected`(없는 파일은 `None`)일 때만 `next`로 바꾼다. 읽기, 비교, 쓰기를 보드 잠금 안에서 한다.
+/// 다르면 지금 글을 돌려주고 아무것도 쓰지 않는다. 폴더를 만들지 않으므로 지운 보드가 되살아나지 않는다.
+pub fn swap_text_in(root: &Path, rel: &str, expected: Option<&str>, next: &str) -> Result<Swapped, String> {
+    let path = resolve_target(root, rel)?;
+    let dir = path.parent().ok_or("no parent folder")?;
+    crate::lock::with_lock(dir, || {
+        let current = read_opt(&path)?;
+        if current.as_deref() != expected {
+            return Ok(Swapped { ok: false, current });
+        }
+        if expected != Some(next) {
+            write_atomic(&path, next.as_bytes())?;
+        }
+        Ok(Swapped { ok: true, current: Some(next.to_string()) })
+    })
+}
+
 pub fn write_bytes_in(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
     write_atomic(&resolve_target(root, rel)?, bytes)
 }
@@ -153,11 +174,14 @@ pub fn rename_board_in(root: &Path, from: &str, to: &str) -> Result<(), String> 
     if from == to {
         return Ok(());
     }
-    if from.to_lowercase() == to.to_lowercase() {
-        let tmp = root.join(crate::ingest::tmp_name("rename-board"));
-        return case_only_rename(&f, &t, &tmp, crate::ingest::rename_excl);
-    }
-    io(crate::ingest::rename_excl(&f, &t))
+    // Claude가 쓰는 중이면 끝나기를 기다린다: 옮긴 폴더에 잠금이나 반쯤 쓴 것이 따라가지 않는다.
+    crate::lock::with_lock_moving(&f, &t, || {
+        if from.to_lowercase() == to.to_lowercase() {
+            let tmp = root.join(crate::ingest::tmp_name("rename-board"));
+            return case_only_rename(&f, &t, &tmp, crate::ingest::rename_excl);
+        }
+        io(crate::ingest::rename_excl(&f, &t))
+    })
 }
 
 /// 대소문자만 다른 이름 바꾸기: `tmp`를 거쳐 두 번 옮긴다. 둘째(`second`)가 실패하면 되돌리고,
@@ -223,6 +247,11 @@ pub fn write_text(rel: String, text: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+pub fn swap_text(rel: String, expected: Option<String>, next: String) -> Result<Swapped, String> {
+    swap_text_in(&root_path()?, &rel, expected.as_deref(), &next)
+}
+
+#[tauri::command(async)]
 pub fn write_bytes(rel: String, bytes: Vec<u8>) -> Result<(), String> {
     write_bytes_in(&root_path()?, &rel, &bytes)
 }
@@ -239,33 +268,62 @@ pub fn rename_board(from: String, to: String) -> Result<(), String> {
 
 /// 보드 폴더 `name`을 `trash`로 치운다. 이름 검사를 통과하고 `root` 바로 아래에 실제 폴더로 있을 때만 부른다
 /// (References 자체, 하위 경로, 없는 폴더, 폴더가 아닌 것은 거부). 심볼릭 링크는 폴더로 치지 않는다.
-pub fn trash_board_in(root: &Path, name: &str, trash: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+/// `trash`는 폴더가 휴지통에서 놓인 자리를 돌려준다.
+pub fn trash_board_in(root: &Path, name: &str, trash: impl FnOnce(&Path) -> Result<PathBuf, String>) -> Result<String, String> {
     board_name_ok(name)?;
     let dir = resolve_target(root, name)?;
     match fs::symlink_metadata(&dir) {
-        Ok(m) if m.is_dir() => trash(&dir),
+        Ok(m) if m.is_dir() => crate::lock::with_lock(&dir, || trash(&dir)).map(|p| p.to_string_lossy().into_owned()),
         _ => Err(format!("no such board: {name}")),
     }
 }
 
-/// `path`를 macOS 휴지통으로 옮긴다(Finder에서 되돌릴 수 있다).
+/// `path`를 macOS 휴지통으로 옮기고 휴지통에서 놓인 자리를 돌려준다(Finder에서 되돌릴 수 있다).
 #[cfg(target_os = "macos")]
-fn move_to_trash(path: &Path) -> Result<(), String> {
+pub(crate) fn move_to_trash(path: &Path) -> Result<PathBuf, String> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let mut out = None;
     NSFileManager::defaultManager()
-        .trashItemAtURL_resultingItemURL_error(&url, None)
-        .map_err(|e| e.localizedDescription().to_string())
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut out))
+        .map_err(|e| e.localizedDescription().to_string())?;
+    out.and_then(|u| u.path()).map(|p| PathBuf::from(p.to_string())).ok_or_else(|| "the Trash gave no place".to_string())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn move_to_trash(_path: &Path) -> Result<(), String> {
+pub(crate) fn move_to_trash(_path: &Path) -> Result<PathBuf, String> {
     Err("the Trash is only available on macOS".into())
 }
 
 #[tauri::command(async)]
-pub fn trash_board(name: String) -> Result<(), String> {
+pub fn trash_board(name: String) -> Result<String, String> {
     trash_board_in(&root_path()?, &name, move_to_trash)
+}
+
+/// Whether `p` lies in a Trash folder (`~/.Trash`, or `.Trashes/<uid>` on another volume).
+fn in_trash(p: &Path) -> bool {
+    p.components().any(|c| matches!(c, Component::Normal(n) if n == ".Trash" || n == ".Trashes"))
+}
+
+/// 휴지통의 `from` 폴더를 보드 `name`으로 되돌린다. `from`은 휴지통 안의 실제 폴더여야 하고, `name`이
+/// 이미 있으면 덮어쓰지 않고 `Err`. Claude가 같은 이름을 쓰는 중에도 안전하게 한 번에 옮긴다.
+pub fn untrash_board_in(root: &Path, from: &Path, name: &str) -> Result<(), String> {
+    board_name_ok(name)?;
+    let to = resolve_target(root, name)?;
+    let real = fs::canonicalize(from).map_err(|_| "that board is no longer in the Trash".to_string())?;
+    if !in_trash(&real) || !fs::symlink_metadata(&real).map(|m| m.is_dir()).unwrap_or(false) {
+        return Err("that board is no longer in the Trash".into());
+    }
+    crate::lock::with_lock_moving(&real, &to, || {
+        crate::ingest::rename_excl(&real, &to).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists { format!("already exists: {name}") } else { e.to_string() }
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn untrash_board(from: String, name: String) -> Result<(), String> {
+    untrash_board_in(&root_path()?, Path::new(&from), &name)
 }
 
 /// 읽을 수 있는 한 번의 최대 길이.
@@ -487,6 +545,30 @@ mod tests {
     }
 
     #[test]
+    fn rename_board_waits_for_a_writer_and_leaves_no_lock() {
+        let root = temp_root("rb-lock");
+        write_text_in(&root, "Old/board.json", "{}").unwrap();
+        let old = root.join("Old");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            crate::lock::with_lock(&old, || {
+                tx.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                fs::write(old.join("late.md"), "x").map_err(|e| e.to_string())
+            })
+        });
+        rx.recv().unwrap();
+        rename_board_in(&root, "Old", "New").unwrap();
+        writer.join().unwrap().unwrap();
+        assert!(!root.join("Old").exists());
+        assert!(root.join("New/late.md").exists());
+        assert!(!root.join("New").join(crate::lock::LOCK_FILE).exists());
+        assert!(rename_board_in(&root, "New", "new").is_ok());
+        assert!(!root.join("new").join(crate::lock::LOCK_FILE).exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn rename_board_refuses_existing() {
         let root = temp_root("rb-exists");
         write_text_in(&root, "A/board.json", "a").unwrap();
@@ -529,11 +611,12 @@ mod tests {
         let root = temp_root("tb-ok");
         write_text_in(&root, "A/board.json", "{}").unwrap();
         let mut got = None;
-        trash_board_in(&root, "A", |p| {
+        let where_ = trash_board_in(&root, "A", |p| {
             got = Some(p.to_path_buf());
-            Ok(())
+            Ok(PathBuf::from("/x/.Trash/A"))
         })
         .unwrap();
+        assert_eq!(where_, "/x/.Trash/A");
         assert_eq!(got.unwrap(), root.join("A"));
         assert!(trash_board_in(&root, "A", |_| Err("busy".into())).is_err());
         fs::remove_dir_all(&root).unwrap();
@@ -547,9 +630,92 @@ mod tests {
         write_text_in(&root, "file.txt", "x").unwrap();
         let mut calls = 0;
         for bad in ["", "..", ".", "a/b", "A/sub", "Gone", "file.txt", ".hidden"] {
-            assert!(trash_board_in(&root, bad, |_| { calls += 1; Ok(()) }).is_err(), "{bad:?}");
+            assert!(trash_board_in(&root, bad, |_| { calls += 1; Ok(PathBuf::new()) }).is_err(), "{bad:?}");
         }
         assert_eq!(calls, 0);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn untrash_puts_a_board_back_only_from_a_trash_and_never_over_another() {
+        let root = temp_root("untrash");
+        let trash = root.join("tr/.Trash");
+        fs::create_dir_all(&trash).unwrap();
+        write_text_in(&root, "tr/.Trash/A/board.json", "{}").unwrap();
+        write_text_in(&root, "tr/.Trash/A/a.md", "words").unwrap();
+        let from = trash.join("A");
+        untrash_board_in(&root, &from, "A").unwrap();
+        assert_eq!(fs::read_to_string(root.join("A/a.md")).unwrap(), "words");
+        assert!(!from.exists());
+        // Nothing there any more, and a folder outside any Trash is refused.
+        assert!(untrash_board_in(&root, &from, "A2").is_err());
+        assert!(untrash_board_in(&root, &root.join("A"), "A3").is_err());
+        assert!(root.join("A/board.json").exists());
+        // A name in use is never overwritten.
+        write_text_in(&root, "tr/.Trash/B/board.json", "{}").unwrap();
+        write_text_in(&root, "A/keep.txt", "mine").unwrap();
+        let e = untrash_board_in(&root, &trash.join("B"), "A").unwrap_err();
+        assert!(e.contains("already exists"), "{e}");
+        assert_eq!(fs::read_to_string(root.join("A/keep.txt")).unwrap(), "mine");
+        assert!(trash.join("B/board.json").exists());
+        for bad in ["", "..", "a/b", ".hidden"] {
+            assert!(untrash_board_in(&root, &trash.join("B"), bad).is_err(), "{bad:?}");
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn swap_writes_only_on_a_match() {
+        let root = temp_root("swap");
+        let rel = "A/board.json";
+        // 없는 보드 폴더는 만들지 않는다.
+        assert!(swap_text_in(&root, rel, None, "x").is_err());
+        assert!(!root.join("A").exists());
+        fs::create_dir_all(root.join("A")).unwrap();
+        assert_eq!(swap_text_in(&root, rel, Some("old"), "x").unwrap(), Swapped { ok: false, current: None });
+        assert_eq!(swap_text_in(&root, rel, None, "a").unwrap(), Swapped { ok: true, current: Some("a".into()) });
+        assert_eq!(swap_text_in(&root, rel, None, "b").unwrap(), Swapped { ok: false, current: Some("a".into()) });
+        assert_eq!(swap_text_in(&root, rel, Some("a"), "b").unwrap(), Swapped { ok: true, current: Some("b".into()) });
+        assert_eq!(fs::read_to_string(root.join(rel)).unwrap(), "b");
+        assert_eq!(fs::read_dir(root.join("A")).unwrap().count(), 1);
+        for bad in ["../x/board.json", "/etc/hosts", ""] {
+            assert!(swap_text_in(&root, bad, None, "x").is_err(), "{bad:?}");
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn add_by_swap(root: &Path, rel: &str, times: usize) {
+        for _ in 0..times {
+            let mut now = read_text_in(root, rel).unwrap();
+            loop {
+                let n: u64 = now.as_deref().unwrap_or("0").parse().unwrap();
+                let r = swap_text_in(root, rel, now.as_deref(), &(n + 1).to_string()).unwrap();
+                if r.ok {
+                    break;
+                }
+                now = r.current;
+            }
+        }
+    }
+
+    #[test]
+    fn threads_never_lose_an_increment() {
+        let root = temp_root("swap-threads");
+        fs::create_dir_all(root.join("A")).unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| add_by_swap(&root, "A/n", 50));
+            }
+        });
+        assert_eq!(fs::read_to_string(root.join("A/n")).unwrap(), "400");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// scripts/stress-lock.mjs가 Node 프로세스와 같이 돌린다: `STRESS_ROOT`의 `A/n`에 250을 더한다.
+    #[test]
+    #[ignore]
+    fn lock_contender() {
+        let root = PathBuf::from(std::env::var("STRESS_ROOT").unwrap());
+        add_by_swap(&root, "A/n", 250);
     }
 }

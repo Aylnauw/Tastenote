@@ -24,7 +24,7 @@ export function useVideoInfo(fs: BoardFs | null, board: string, nodes: BoardNode
     if (!fs) return;
     if (withKnownVideo(nodes, known.current) !== nodes) setNodes((ns) => withKnownVideo(ns, known.current));
     for (const n of nodes) {
-      if (n.type !== "media" || !n.data.play || n.data.video || n.data.missing) continue;
+      if (n.type !== "media" || n.data.kind === "Audio" || !n.data.play || n.data.video || n.data.missing) continue;
       const { file, bytes } = n.data;
       const memo = known.current; // this board's; a read that ends after a switch writes to its own
       if (memo.has(file)) continue;

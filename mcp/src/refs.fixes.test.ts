@@ -23,31 +23,17 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-describe("withoutReason follows the app's needsReason", () => {
-  beforeEach(async () => {
-    await board(
-      "R",
-      [media("m1", "none.png"), media("m2", "blank.png"), media("m3", "warm.png"), media("m4", "dis.png")],
-      [],
-      {
-        "none.png": "x",
-        "blank.png": "x",
-        "warm.png": "x",
-        "dis.png": "x",
-        "blank.png.md": '---\nverdict: "like"\nreason: "  "\n---\n',
-        "warm.png.md": '---\nverdict: "like"\nreason: "warm"\n---\n',
-        "dis.png.md": '---\nverdict: "dislike"\n---\n',
-      },
-    );
-  });
-  it("list_boards counts no verdict, blank and missing reasons; not a real reason", async () => {
-    expect(await listBoards()).toEqual([{ name: "R", cards: 4, liked: 2, disliked: 1, withoutReason: 3 }]);
-  });
-  it("get_taste counts the same and lists only non-blank reasons", async () => {
-    const t = await getTaste();
-    expect(t.withoutReason).toBe(3);
-    expect(t.liked).toEqual([{ board: "R", file: "warm.png", reason: "warm" }]);
-    expect(t.disliked).toEqual([]);
+describe("earlier notes", () => {
+  it("lists only reasons with words in them, whatever the verdict", async () => {
+    await board("R", [media("m1", "none.png"), media("m2", "blank.png"), media("m3", "warm.png")], [], {
+      "none.png": "x",
+      "blank.png": "x",
+      "warm.png": "x",
+      "blank.png.md": '---\nverdict: "like"\nreason: "  "\n---\n',
+      "warm.png.md": '---\nverdict: "dislike"\nreason: "warm"\n---\n',
+    });
+    expect(await listBoards()).toEqual([{ name: "R", cards: 3, steal: 0, skip: 0 }]);
+    expect((await getTaste()).earlierNotes).toEqual([{ board: "R", file: "warm.png", note: "warm" }]);
   });
 });
 
@@ -55,7 +41,7 @@ describe("memo connections", () => {
   it("links memos and cards both ways", async () => {
     await board("M", [media("m1", "a.png"), media("m2", "b.png"), { id: "n1", type: "memo", position: { x: 0, y: 0 }, data: { text: "why" } }, { id: "n2", type: "memo", position: { x: 0, y: 0 }, data: { text: "free" } }], [edge("e1", "n1", "m2"), edge("e2", "m1", "n1")]);
     const b = await getBoard("M");
-    expect(b.memos).toEqual([
+    expect(b.memos).toMatchObject([
       { text: "why", frame: null, links: ["b.png", "a.png"] },
       { text: "free", frame: null, links: [] },
     ]);
@@ -88,8 +74,8 @@ describe("NFC and NFD names", () => {
   const nfd = nfc.normalize("NFD");
   it("finds an NFD card by an NFC argument and the reverse", async () => {
     await board("B1", [media("m1", nfd)], [], { [nfd]: "x", [`${nfd}.md`]: '---\nreason: "좋아"\n---\n' });
-    expect((await getReference("B1", nfc)).reason).toBe("좋아");
-    expect((await getReference("B1", nfd)).reason).toBe("좋아");
+    expect((await getReference("B1", nfc)).earlierNote).toBe("좋아");
+    expect((await getReference("B1", nfd)).earlierNote).toBe("좋아");
     await board("B2", [media("m1", nfc)], [], { [nfc]: "x" });
     expect((await getReference("B2", nfd)).file).toBe(nfc);
   });

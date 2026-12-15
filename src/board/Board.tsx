@@ -1,72 +1,133 @@
-import { chromePadding } from "./chromePadding";
-import { type MutableRefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Background, BackgroundVariant, type Connection, ConnectionMode, type FinalConnectionState, type Edge, ReactFlow, SelectionMode, useEdgesState, useNodesState, useReactFlow, type XYPosition } from "@xyflow/react";
+import { type CSSProperties, type MutableRefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { ConnectionMode, type Edge, ReactFlow, SelectionMode, useEdgesState, useNodesState, useReactFlow, type XYPosition } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+// Every stylesheet of the window, in the order their rules build on each other; the components' own imports do not change it.
 import "./board.css";
-import { Titlebar } from "./Titlebar";
-import { SearchDialog } from "./SearchDialog";
-import { menuClosedRecently, PopMenu, type MenuItem } from "./PopMenu";
-import { copyText } from "./mcpInfo";
-import { isTauri } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import type { SearchHit } from "./search";
-import { boardMarkdown } from "./share";
-import { Toolbar } from "./Toolbar";
-import { ZoomChip } from "./ZoomChip";
-import { ConnectionLine, EdgeDefs } from "./edges/ElbowEdge";
-import { InboxCard } from "./InboxCard";
-import { LeftPanel } from "./LeftPanel";
-import { buildLayerTree, edgeLabel, nodeAriaLabel, selectOnly, type LayerRow } from "./layers";
-import { inspectorView } from "./inspector";
-import { SelectionBar } from "./SelectionBar";
-import { TooltipLayer } from "./Tooltip";
+import "../wiki/wiki.css";
+import "../speech/speech.css";
+import "../look/look.css";
+import "../graph/graph.css";
+import "./pins/pins.css";
+import "../web/web.css";
+import "../media/media.css";
+import "../audio/audio.css";
 
-// Each node object gets its screen-reader name once; an unchanged node keeps the same object.
-const labelled = new WeakMap<BoardNode, BoardNode>();
-const withAriaLabel = (n: BoardNode): BoardNode => {
-  let out = labelled.get(n);
-  if (!out) {
-    out = { ...n, ariaLabel: nodeAriaLabel(n) } as BoardNode;
-    labelled.set(n, out);
-  }
-  return out;
-};
-
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-import { RightPanel } from "./RightPanel";
-import { applyVerdict, finishedStays, nextInQueue, queueCounts, queueStays, setReason, sharedVerdict } from "./model/verdict";
-import type { QueueProps } from "./ReasonQueue";
-import type { BoardNode, BoardRef } from "./types";
-import { type LoadedBoard, saveBoard } from "../store/boards";
-import { mdName, toFiles } from "../store/format";
+import type { BoardCounts, LoadedBoard } from "../store/boards";
+import type { ClaudeMark } from "../store/changes";
+import { bondOf, type End, endText, type IdeaKey, plain, splitIdea, type Thing } from "../store/connect";
+import { unusedItems } from "../store/format";
 import type { BoardFs } from "../store/fs";
-import { skipWhenFrozen, useAutosave } from "../store/useAutosave";
-import { useIngest } from "../ingest/useIngest";
-import { useInbox } from "../ingest/useInbox";
-import { useSourcePixels } from "./useSourcePixels";
-import { useVideoInfo } from "../video/useVideoInfo";
-import { PlaybackContext, usePlayback } from "../video/PlaybackContext";
-import { videoKey } from "../video/keys";
-import { edgeTypes, nodeTypes } from "./nodeTypes";
-import { canDuplicate, connectEdge, duplicateSelected, MIN_SIZE, makeComment, makeInk, makeMemo, removeSelection, setStyle, type StylePatch } from "./model/edit";
-import { inkPath } from "./nodes/InkNode";
-import type { MemoColor, MemoLook } from "./types";
-import { newId } from "./model/ids";
-import { nodeRect } from "./model/rects";
-import { adoptInto, ancestorIds, frameAt, makeFrame, reparent, sortParentsFirst, wrapExactly } from "./model/frames";
-import { FrameDraft } from "./FrameDraft";
-import { frameBounds, sideToward } from "./geometry";
-import { RENAME_FRAME } from "./nodes/FrameNode";
-import { EDIT_TEXT } from "./nodes/MemoNode";
-import { DropContext, ToolContext } from "./nodes/Handles";
-import { pruneEdgeSelection } from "./model/selection";
-import { FIT_INSETS, fitViewport } from "./model/viewport";
+import type { GraphNode } from "../store/graph";
+import type { Idea } from "../store/ideas";
+import { boardLink, parseRefUrl, type RefTarget } from "../store/refLinks";
+import type { Cards, Held } from "../store/sync";
+import { useAutosave } from "../store/useAutosave";
+import { openPageName } from "../store/wiki";
+import { pageNameFrom } from "../store/wikiEdit";
 
-/** Panel widths, as --left-w / --right-w in board.css. */
-const LEFT_W = 248;
-const RIGHT_W = 288;
-import { canvasProps, initialUi, isDeleteKey, isTypingTarget, keyToTool, uiReducer, ZOOM_MAX, ZOOM_MIN } from "./uiState";
-import { changeKind, emptyHistory, type History, historyKey, record, redo, undo } from "./model/history";
+import { GraphView } from "../graph/GraphView";
+import { isHttpUrl } from "../ingest/rules";
+import { useInbox } from "../ingest/useInbox";
+import { useIngest } from "../ingest/useIngest";
+import { lookHost } from "../look/host";
+import { LookPanel } from "../look/LookPanel";
+import { lookStore, onSelected } from "../look/state";
+import { Downloads } from "../media/Downloads";
+import { mediaHost } from "../media/host";
+import { SaveMedia } from "../media/SaveMedia";
+import { mediaQueue, setMediaNotice } from "../media/store";
+import { useSaveMedia } from "../media/useSaveMedia";
+import { openInBrowser } from "../openInBrowser";
+import { TranscriptPanel } from "../speech/TranscriptPanel";
+import { PlaybackContext, usePlayback } from "../video/PlaybackContext";
+import { StillContext, stillHost } from "../video/stills";
+import { useSaveFrame } from "../video/useSaveFrame";
+import { useVideoInfo } from "../video/useVideoInfo";
+import { webHost } from "../web/host";
+import { SavedContext } from "../web/saved";
+import { usePageCards } from "../web/usePageCards";
+import { useWebPanel } from "../web/useWebPanel";
+import { WebPanel } from "../web/WebPanel";
+import { Connections } from "../wiki/Connections";
+import { ConnectPicker } from "../wiki/ConnectPicker";
+import { DockHead } from "../wiki/DockHead";
+import { IdeasPanel } from "../wiki/IdeasPanel";
+import { jumpTo as jumpToPart, putOn } from "../wiki/jump";
+import { PagesContext } from "../wiki/PageNode";
+import { PagePanel } from "../wiki/PagePanel";
+import { PagePicker } from "../wiki/PagePicker";
+import { PageTree } from "../wiki/PageTree";
+import { PageView } from "../wiki/PageView";
+import type { RefLooks } from "../wiki/refs";
+import { useConnect } from "../wiki/useConnect";
+import { useIdeas } from "../wiki/useIdeas";
+import { usePageActions } from "../wiki/usePageActions";
+import { usePageHistory } from "../wiki/usePageHistory";
+import type { NotesUi } from "../wiki/useWiki";
+
+import { BoardGrid } from "./BoardGrid";
+import { chromePadding } from "./chromePadding";
+import { ItemChange, RecentChanges } from "./ClaudeChanges";
+import { focusIsFree, focusNode, focusSelectedNode, focusSoon, motion, onFrames } from "./dom";
+import { ConnectionLine, EdgeDefs } from "./edges/ElbowEdge";
+import { askItem, EDIT_TEXT, RENAME_FRAME } from "./events";
+import { FrameDraft } from "./FrameDraft";
+import { HistoryMenu } from "./HistoryMenu";
+import { versionWhen } from "./historyRows";
+import { InboxCard } from "./InboxCard";
+import { inspectorView } from "./inspector";
+import { buildLayerTree, edgeLabel, type LayerRow, nodeAriaLabel } from "./layers";
+import { LeftPanel } from "./LeftPanel";
+import { copyText } from "./mcpInfo";
+import { canDuplicate, setStyle, type StylePatch } from "./model/edit";
+import { ancestorIds } from "./model/frames";
+import { nodeRect } from "./model/rects";
+import { pruneEdgeSelection, selectOnly } from "./model/selection";
+import { CLAUDE } from "./model/thread";
+import { FIT_INSETS, fitViewport } from "./model/viewport";
+import { DropContext, ToolContext } from "./nodes/Handles";
+import { inkPath } from "./nodes/InkNode";
+import { edgeTypes, nodeTypes } from "./nodeTypes";
+import { type BoardNote, Notices, SaidNote } from "./Notices";
+import { OldBoard } from "./OldBoard";
+import { dockWidth, LEFT_W, READ_W, RIGHT_W, webPanelWidth } from "./panelSizes";
+import { PinCard } from "./pins/PinCard";
+import { PinList } from "./pins/PinList";
+import { spotAt } from "./pins/spotAt";
+import { PinContext, type PinSpot, type PinUi, usePins } from "./pins/usePins";
+import { type MenuItem, PopMenu } from "./PopMenu";
+import { RightPanel } from "./RightPanel";
+import type { SearchHit } from "./search";
+import { SearchDialog } from "./SearchDialog";
+import { SelectionBar } from "./SelectionBar";
+import { boardMarkdown } from "./share";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { Titlebar } from "./Titlebar";
+import { Toolbar } from "./Toolbar";
+import { TooltipLayer } from "./Tooltip";
+import { piecesOf } from "./toPage";
+import type { BoardNode, BoardRef, MemoColor } from "./types";
+import { canvasProps, initialUi, uiReducer, ZOOM_MAX, ZOOM_MIN } from "./uiState";
+import { useAddItems } from "./useAddItems";
+import { useArrows } from "./useArrows";
+import { useBoardKeys } from "./useBoardKeys";
+import { useBoardView } from "./useBoardView";
+import { useCardDrag } from "./useCardDrag";
+import { useClaudeNote, useUndoClaude } from "./useClaudeNote";
+import { useClaudePreviews } from "./useClaudePreviews";
+import { useConnectArrows } from "./useConnectArrows";
+import { useDrawTools } from "./useDrawTools";
+import { useHistory } from "./useHistory";
+import { useHistoryClose } from "./useHistoryClose";
+import { useSearchExtras } from "./useSearchExtras";
+import { SeenContext, useSeen } from "./useSeen";
+import { useSourcePixels } from "./useSourcePixels";
+import { useSync } from "./useSync";
+import { useUndoSteps } from "./useUndoSteps";
+import { writeUp } from "./writeUp";
+import { ZoomChip } from "./ZoomChip";
+import { nfc } from "../store/text";
 
 type Props = {
   board: LoadedBoard;
@@ -76,7 +137,17 @@ type Props = {
   onRenameBoard(id: string, raw: string): Promise<string | null>;
   /** Resolves to an error text, or null once the board is in the Trash. */
   onDeleteBoard(id: string): Promise<string | null>;
-  onBoardCounts(id: string): Promise<{ cards: number; files: number }>;
+  onBoardCounts(id: string): Promise<BoardCounts>;
+  /** What the app said about the last rename or Trash move (and the ⌘Z that takes it back); null when it is not on show. */
+  boardNote: BoardNote | null;
+  /** ⌘Z / ⇧⌘Z reaches a board action: true once one took it. */
+  onBoardUndo(dir: "undo" | "redo"): Promise<boolean>;
+  /** Whether a board action has a step this way. */
+  boardActionHas(dir: "undo" | "redo"): boolean;
+  /** Whether the last rename or Trash move is newer than anything done on a board since. */
+  boardActionFirst(): boolean;
+  /** The board's own cards changed. */
+  onBoardEdited(): void;
   /** Set to this board's flush, so the app can finish saving before it switches or closes. */
   saveRef: MutableRefObject<(() => Promise<void>) | null>;
   /** While set, this board never saves (its folder is being renamed or removed). Set by the app. */
@@ -94,1055 +165,945 @@ type Props = {
   canForward: boolean;
   onBack(): void;
   onForward(): void;
+  /** The wiki: its pages, and the one shown in the board's place. */
+  notes: NotesUi;
+  /** What cards of any board look like, for the references on pages. */
+  cards: RefLooks | null;
 };
 
-const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
-
-/** What a save would write; equal text means there is nothing to save (selection, measuring). */
-const savedText = (nodes: BoardNode[], edges: Edge[]) => {
-  const { board, md } = toFiles(nodes, edges);
-  return JSON.stringify([board, [...md]]);
+// Each node object gets its screen-reader name once; an unchanged node keeps the same object.
+const labelled = new WeakMap<BoardNode, BoardNode>();
+const withAriaLabel = (n: BoardNode): BoardNode => {
+  let out = labelled.get(n);
+  if (!out) {
+    out = { ...n, ariaLabel: nodeAriaLabel(n) } as BoardNode;
+    labelled.set(n, out);
+  }
+  return out;
 };
 
-/** A new frame opens its name field at once (a new FigJam section), so typing names it instead of switching tools. */
-function askFrameName(frameId: string) {
-  let tries = 0;
-  const ask = () => {
-    window.dispatchEvent(new CustomEvent(RENAME_FRAME, { detail: frameId }));
-    if (!document.querySelector(".frame-label-edit") && ++tries < 20) requestAnimationFrame(ask);
+/** What the user has under their hands right now; an outside change leaves it alone until they let go. */
+function holds(nodes: BoardNode[]): Held | null {
+  const placed = new Set<string>();
+  for (const n of nodes) if (n.dragging || n.resizing) for (const id of [n.id, ...ancestorIds(nodes, n.id)]) placed.add(id);
+  const field = document.activeElement?.matches("textarea, input") ? document.activeElement : null;
+  const writing = field?.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+  if (placed.size === 0 && !writing) return null;
+  return {
+    item: (id, unit) =>
+      (placed.has(id) && (unit === "place" || unit === "size" || unit === "removed")) || (id === writing && ((unit.startsWith("data.") && unit !== "data.replies") || unit === "removed")),
   };
-  requestAnimationFrame(ask);
-}
-
-/** Id of the card that has keyboard focus, if any. */
-function focusedNodeId(): string | null {
-  const el = document.activeElement;
-  return el instanceof HTMLElement && el.classList.contains("react-flow__node") ? el.dataset.id ?? null : null;
 }
 
 /** A selection box never leaves the browser's own text highlight on panel labels. */
 const clearTextSelection = () => window.getSelection()?.removeAllRanges();
+
 /** Where each board was left (zoom and position) while the app is open, so coming back lands there (Miro, FigJam). */
 const VIEWPORTS = new Map<string, { x: number; y: number; zoom: number }>();
-const HISTORIES = new Map<string, History<{ nodes: BoardNode[]; edges: Edge[] }>>();
 
-/** Whether a key event belongs to the board: a card, an arrow, the canvas, a layer row (Figma) or nothing in particular. */
-function onBoardTarget(t: EventTarget | null): boolean {
-  if (!(t instanceof Element) || t === document.body) return true;
-  if (t.matches("main.canvas, .react-flow__node, .react-flow__edge, .react-flow__pane, .react-flow, .react-flow__nodesselection-rect")) return true;
-  return isLayerRow(t);
-}
+/** The file names of the board's media cards. */
+const mediaFiles = (nodes: BoardNode[]) => nodes.flatMap((n) => (n.type === "media" ? [n.data.file] : []));
 
-/** A row of the layers list that stands for an item on the board (not a board or the Inbox row). */
-function isLayerRow(t: Element): boolean {
-  const id = t.closest<HTMLElement>("aside.left [data-row]")?.dataset.row;
-  if (!id || t.closest(".pop-menu, input, textarea")) return false;
-  return !!document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"], .react-flow__edge[data-id="${CSS.escape(id)}"]`);
-}
+export function Board(props: Props) {
+  const { board, boards, onOpenBoard, onRenameBoard, onDeleteBoard, onBoardCounts, boardNote, onBoardUndo, boardActionHas, boardActionFirst, onBoardEdited } = props;
+  const { saveRef, frozenRef, fs, notSaved = false, notice, onNewBoard, canBack, canForward, onBack, onForward, notes, cards } = props;
+  const { page, beside } = notes;
+  /** The page that covers the board: behind it the board takes no keys, no paste and no drop. One beside the board covers nothing. */
+  const cover = beside ? null : page;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const coverRef = useRef(cover);
+  coverRef.current = cover;
 
-/** Focuses the (first) selected card, else the selected arrow; false when none is on screen. */
-function focusSelectedNode(): boolean {
-  const el = document.querySelector<HTMLElement>(".react-flow__node.selected") ?? document.querySelector<HTMLElement>(".react-flow__edge.selected");
-  if (!el) return false;
-  el.focus({ preventScroll: true });
-  return document.activeElement === el;
-}
-
-export function Board({ board, boards, onOpenBoard, onRenameBoard, onDeleteBoard, onBoardCounts, saveRef, frozenRef, fs, notSaved = false, notice, onNewBoard, canBack, canForward, onBack, onForward }: Props) {
+  const canvasEl = useRef<HTMLElement>(null);
   const [ui, dispatch] = useReducer(uiReducer, initialUi);
   const [nodes, setNodes, onNodesChange] = useNodesState<BoardNode>(board.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(board.edges);
-  // Per md, the text the app last read or wrote, threaded through every save: saveBoard writes only what changed since.
-  const known = useRef(board.known);
-  const lastSaved = useRef<string | null>(null);
-  const save = useMemo(() => skipWhenFrozen(frozenRef, async (ns: BoardNode[], es: Edge[]) => {
-    if (!fs) return;
-    lastSaved.current ??= savedText(board.nodes, board.edges);
-    const text = savedText(ns, es);
-    if (text === lastSaved.current) return;
-    known.current = await saveBoard(fs, board.name, ns, es, known.current);
-    lastSaved.current = text;
-  }), [fs, board, frozenRef]);
+  const latest = useRef({ nodes, edges });
+  latest.current = { nodes, edges };
+  const { setViewport, getViewport, fitView, screenToFlowPosition } = useReactFlow();
+  const { centreOn, keepNewInView, revealIfHidden, revealFlowRect, jumpTo, clearOfPanel, clearOfReading, showBoth } = useBoardView(canvasEl, ui.leftOpen);
+
+  /** Makes one item or arrow the selection; null leaves nothing selected. */
+  const select = useCallback((id: string | null) => {
+    setNodes((ns) => selectOnly(ns, id));
+    setEdges((es) => selectOnly(es, id));
+  }, [setNodes, setEdges]);
+  const toSelectTool = useCallback(() => dispatch({ type: "tool", tool: "select" }), []);
+
+  // ---- saving, changes from outside, undo ----
+
+  const claude = useClaudeNote();
+  // Saves and outside changes (Claude through the MCP server, an md edited by hand) go through one queue.
+  const { save, inbox: looseFiles, changes, transcripts, revert, left, restore, takeFiles } = useSync({
+    fs,
+    board,
+    frozenRef,
+    nodes,
+    get: () => latest.current,
+    holds: () => holds(latest.current.nodes),
+    // Several at once (a busy Claude): the newest is named, the panel lists them all.
+    onChanges: (fresh) => claude.show({ rec: fresh[0] }),
+    replace(s) {
+      steps.recordStep(latest.current.nodes, latest.current.edges);
+      flushSync(() => {
+        setNodes(s.nodes);
+        setEdges(s.edges);
+      });
+    },
+    apply: (cards, change) => applyOutside(cards, change),
+  });
   const { flush, failed: saveFailed } = useAutosave(fs !== null, nodes, edges, save);
+  const steps = useUndoSteps({
+    board: board.name,
+    latest,
+    setNodes,
+    setEdges,
+    onBoardUndo,
+    boardActionHas,
+    boardActionFirst,
+    onBoardEdited,
+    onRestoreStale: claude.closeOwn,
+    revealIfHidden,
+    revealFlowRect,
+  });
+  const { recordStep, deleteSelection } = steps;
+  useEffect(() => recordStep(nodes, edges), [recordStep, nodes, edges]);
+  /** A change made outside the board: md and file values into every undo step, the rest as one step. */
+  function applyOutside(cards: Cards | null, change: Cards | null) {
+    steps.recordOutside(cards, change);
+    const both: Cards = (s) => {
+      const c = cards ? cards(s) : s;
+      return change ? change(c) : c;
+    };
+    const now = latest.current;
+    // At once: the next save must find these changes on screen, or it would take them for deleted.
+    flushSync(() => {
+      setNodes((ns) => both({ nodes: ns, edges: now.edges }).nodes);
+      setEdges((es) => both({ nodes: now.nodes, edges: es }).edges);
+    });
+  }
+  const undoClaude = useUndoClaude({ revert, takeFiles, show: claude.show, close: claude.close, latest, setNodes, setEdges });
+  useClaudePreviews(fs, board.name, nodes, setNodes);
+
+  // ---- older versions of the board ----
+
+  const hist = useHistory({
+    fs,
+    board: board.name,
+    flush,
+    restore,
+    say(text, undo) {
+      claude.show({ text, own: { undo } });
+      steps.markRestore(undo);
+    },
+  });
+  /** An older version is on screen: no key or click may reach the board behind it. */
+  const viewing = hist.viewing !== null;
+  const viewingRef = useRef(viewing);
+  viewingRef.current = viewing;
+  const closeHistory = useHistoryClose(hist, ".pop-menu, .search");
   useEffect(() => {
-    saveRef.current = flush;
-    return () => {
-      if (saveRef.current === flush) saveRef.current = null;
-    };
-  }, [saveRef, flush]);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [dropId, setDropId] = useState<string | null>(null);
-  const { setCenter, getZoom, getInternalNode, setViewport, getViewport, screenToFlowPosition, fitView } = useReactFlow();
-  // A new item placed near the toolbar or a panel is brought into the clear part of the canvas, so you see what you type.
-  const keepNewInView = useCallback(() => {
-    let tries = 0;
-    const run = () => {
-      const els = [...document.querySelectorAll<HTMLElement>(".react-flow__node.selected")];
-      const canvas = document.querySelector<HTMLElement>(".react-flow");
-      if (!canvas || els.length === 0 || els.some((el) => getComputedStyle(el).visibility === "hidden")) {
-        if (++tries < 20) requestAnimationFrame(run);
-        return;
-      }
-      const c = canvas.getBoundingClientRect();
-      const css = getComputedStyle(canvas.closest(".canvas") ?? canvas);
-      const pl = parseFloat(css.getPropertyValue("--pl")) || 0;
-      const pr = parseFloat(css.getPropertyValue("--pr")) || 0;
-      const bar = document.querySelector(".toolbar")?.getBoundingClientRect();
-      const head = document.querySelector("header.titlebar")?.getBoundingClientRect();
-      // Only what is actually hidden (under a panel, the top bar or the toolbar) moves the board; a small gap is enough,
-      // so placing things near an edge does not shift everything under the next click.
-      const safe = { l: c.left + pl + 8, r: c.right - pr - 8, t: Math.max(c.top, head ? head.bottom : 0) + 8, b: (bar ? bar.top : c.bottom) - 8 };
-      // A comment's bubble and field hang outside its node box, so they count too.
-      const parts = els.flatMap((el) => [el, ...el.querySelectorAll<HTMLElement>("textarea, input, .bubble, .comment-bubble")]);
-      const box = parts.map((el) => el.getBoundingClientRect()).reduce((a, r) => ({ l: Math.min(a.l, r.left), r: Math.max(a.r, r.right), t: Math.min(a.t, r.top), b: Math.max(a.b, r.bottom) }), { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity });
-      const dx = box.l < safe.l ? safe.l - box.l : box.r > safe.r ? safe.r - box.r : 0;
-      const dy = box.t < safe.t ? safe.t - box.t : box.b > safe.b ? safe.b - box.b : 0;
-      if (!dx && !dy) return;
-      const v = getViewport();
-      void setViewport({ x: v.x + dx, y: v.y + dy, zoom: v.zoom }, { duration: reducedMotion() ? 0 : 200 });
-    };
-    requestAnimationFrame(run);
-  }, [getViewport, setViewport]);
+    if (viewing) toSelectTool();
+  }, [viewing, hist.open, toSelectTool]);
+  const oldPicked = useMemo(() => [...hist.nodes, ...hist.edges].filter((x) => x.selected).map((x) => x.id), [hist.nodes, hist.edges]);
+  const oldItem = useMemo(() => {
+    if (oldPicked.length !== 1) return null;
+    const n = hist.nodes.find((x) => x.id === oldPicked[0]);
+    const noun = !n ? "arrow" : n.type === "media" ? "card" : n.type === "memo" ? (n.data.look ?? "note") : n.type === "ink" ? "drawing" : (n.type ?? "item");
+    return { id: oldPicked[0], noun };
+  }, [hist.nodes, oldPicked]);
+
+  usePageCards(viewing ? null : fs, board.name, nodes, (cards) => applyOutside(cards, null));
+  const read = useSeen(fs, board.name, () => new Set(latest.current.nodes.flatMap((n) => (n.type === "comment" ? [n.id] : []))));
+
+  // ---- what is selected ----
+
+  const picked = useMemo(() => nodes.filter((n) => n.selected), [nodes]);
+  const selectedNodeIds = useMemo(() => picked.map((n) => n.id), [picked]);
   // One source of truth for tree, canvas and inspector.
-  const selectedIds = useMemo(
-    () => [...nodes.filter((n) => n.selected), ...edges.filter((e) => e.selected)].map((x) => x.id),
-    [nodes, edges],
-  );
-  const view = useMemo(() => inspectorView(nodes, edges, selectedIds), [nodes, edges, selectedIds]);
-  // A box-select also picks edges with one selected end; keep only edges clicked directly or fully enclosed.
-  useEffect(() => {
-    const pruned = pruneEdgeSelection(nodes, edges);
-    if (pruned !== edges) setEdges(pruned);
-  }, [nodes, edges, setEdges]);
-  // Screen readers hear an arrow by its ends ("Arrow: Memo → Golden Hour"), not by internal ids.
-  const flowEdges = useMemo(() => edges.map((e) => ({ ...e, ariaLabel: `Arrow: ${edgeLabel(nodes, e)}` })), [edges, nodes]);
-  const flowNodes = useMemo(() => nodes.map(withAriaLabel), [nodes]);
-  const selectedNodeIds = useMemo(() => nodes.filter((n) => n.selected).map((n) => n.id), [nodes]);
-  // The bar shows the verdict every selected media card shares.
-  const barVerdict = useMemo(() => sharedVerdict(nodes, selectedNodeIds), [nodes, selectedNodeIds]);
-  // Like / Dislike only mean something on media cards; a memo-only selection gets no verdict buttons.
-  const barHasMedia = useMemo(() => nodes.some((n) => n.selected && n.type === "media" && !n.data.copying), [nodes]);
-  // The color swatches show only when every selected node is a sticky memo.
+  const selectedIds = useMemo(() => [...selectedNodeIds, ...edges.filter((e) => e.selected).map((e) => e.id)], [selectedNodeIds, edges]);
+  /** The one selected item, when it is the only one; the arrows beside it do not count. */
+  const one = picked.length === 1 ? picked[0] : null;
+  const oneMedia = one?.type === "media" ? one : null;
+  const selectedVideo = useMemo(() => (oneMedia?.data.play && !oneMedia.data.missing ? { id: oneMedia.id, play: oneMedia.data.play } : null), [oneMedia]);
+  /** A video or a sound, whose transcript can be read. */
+  const soundCard = useMemo(() => {
+    if (!oneMedia || (oneMedia.data.kind !== "Video" && oneMedia.data.kind !== "Audio") || oneMedia.data.copying) return null;
+    const { name, file, missing } = oneMedia.data;
+    return { id: oneMedia.id, name, file, missing };
+  }, [oneMedia]);
+  /** A card with a picture, to find others that look like it. */
+  const lookCard = useMemo(() => {
+    if (!oneMedia || oneMedia.data.kind === "Audio" || oneMedia.data.copying || oneMedia.data.missing || !oneMedia.data.src) return null;
+    return { board: board.name, file: oneMedia.data.file, name: oneMedia.data.name };
+  }, [oneMedia, board.name]);
+  const selectedSource = oneMedia?.data.source || undefined;
+  /** A web page whose media could be saved. */
+  const selectedPage = oneMedia?.data.kind === "Link" && selectedSource && isHttpUrl(selectedSource) && mediaHost() ? oneMedia.id : null;
+  const takesPin = !!oneMedia && oneMedia.data.kind !== "Audio" && !oneMedia.data.copying;
+  /** Set only when every selected node is a sticky memo: their color. */
   const barMemoColor = useMemo<MemoColor | "mixed" | undefined>(() => {
-    const sel = nodes.filter((n) => n.selected);
-    if (sel.length === 0 || sel.some((n) => n.type !== "memo" || n.data.look)) return undefined;
-    const colors = new Set(sel.map((n) => (n.type === "memo" && n.data.color) || "blue"));
+    if (picked.length === 0 || picked.some((n) => n.type !== "memo" || n.data.look)) return undefined;
+    const colors = new Set(picked.map((n) => (n.type === "memo" && n.data.color) || "blue"));
     return colors.size === 1 ? [...colors][0] : "mixed";
-  }, [nodes]);
+  }, [picked]);
   const onMemoColor = useCallback((c: MemoColor) => setNodes((ns) => ns.map((n) => {
     if (!n.selected || n.type !== "memo" || n.data.look) return n;
     const { color: _old, ...rest } = n.data;
     return { ...n, data: c === "blue" ? rest : { ...rest, color: c } };
   })), [setNodes]);
-  const onVerdict = useCallback((v: "like" | "dislike") => setNodes((ns) => applyVerdict(ns, ns.filter((n) => n.selected).map((n) => n.id), v)), [setNodes]);
   const onStyle = useCallback((id: string, patch: StylePatch) => setNodes((ns) => setStyle(ns, id, patch)), [setNodes]);
-  const onReason = useCallback((id: string, text: string) => setNodes((ns) => setReason(ns, id, text)), [setNodes]);
-  const latest = useRef({ nodes, edges });
-  latest.current = { nodes, edges };
-  // Undo history: one step per change a save would write (selection and measuring never count).
-  // A drag, a file still copying or a new memo/comment being written is recorded once it has ended.
-  // Each board keeps its own history while the app is open, so ⌘Z still works after visiting another board and coming back.
-  const history = useRef<History<{ nodes: BoardNode[]; edges: Edge[] }>>(HISTORIES.get(board.name) ?? emptyHistory());
-  useEffect(() => () => { HISTORIES.set(board.name, history.current); }, [board.name]);
+  // A box-select also picks edges with one selected end; keep only edges clicked directly or fully enclosed.
   useEffect(() => {
-    if (nodes.some((n) => n.dragging || (n.type === "media" ? n.data.copying : (n.type === "memo" || n.type === "comment") && n.data.fresh))) return;
-    const prev = history.current.cur?.value;
-    const merge = prev && prev.edges.length === edges.length ? changeKind(prev.nodes, nodes) : undefined;
-    // A new card fitting itself to its picture (data.fit goes away) is the app's doing, not a step.
-    const passive = merge !== undefined && merge.includes("data.fit");
-    history.current = record(history.current, { value: { nodes, edges }, key: savedText(nodes, edges), merge, passive }, performance.now());
-    // The delete toast's Undo stands for the delete only: once a newer step exists it closes (⌘Z still steps back).
-    const k = history.current.cur?.key;
-    if (deleteKey.current === "pending") deleteKey.current = k ?? null;
-    else if (deleteKey.current !== null && k !== deleteKey.current) { deleteKey.current = null; setDeleted(null); }
-  }, [nodes, edges]);
-  const deleteKey = useRef<string | null>(null);
-  // "Deleted · Undo": every delete says what went and how to bring it back.
-  const [deleted, setDeleted] = useState<{ n: number; at: number } | null>(null);
-  const revealIfHidden = useCallback((id: string) => {
-    const el = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
-    const c = canvasEl.current?.getBoundingClientRect();
-    const n = getInternalNode(id);
-    if (!el || !c || !n) return;
-    const r = el.getBoundingClientRect();
-    const pl = document.querySelector("aside.left")?.getBoundingClientRect().right ?? c.left;
-    const pr = document.querySelector("aside.right")?.getBoundingClientRect().left ?? c.right;
-    const visible = r.right > Math.max(c.left, pl) + 20 && r.left < Math.min(c.right, pr) - 20 && r.bottom > c.top + 20 && r.top < c.bottom - 20;
-    if (visible) return;
-    const w = n.measured.width ?? 0;
-    const h = n.measured.height ?? 0;
-    void setCenter(n.internals.positionAbsolute.x + w / 2, n.internals.positionAbsolute.y + h / 2, { zoom: getZoom(), duration: reducedMotion() ? 0 : 220 });
-  }, [getInternalNode, setCenter, getZoom]);
-  const revealFlowRect = useCallback((r: { x: number; y: number; w: number; h: number }) => {
-    const c = canvasEl.current?.getBoundingClientRect();
-    if (!c) return;
-    const pl = document.querySelector("aside.left")?.getBoundingClientRect().right ?? c.left;
-    const pr = document.querySelector("aside.right")?.getBoundingClientRect().left ?? c.right;
-    const v = getViewport();
-    const sx = r.x * v.zoom + v.x + c.left;
-    const sy = r.y * v.zoom + v.y + c.top;
-    const visible = sx + r.w * v.zoom > Math.max(c.left, pl) + 20 && sx < Math.min(c.right, pr) - 20 && sy + r.h * v.zoom > c.top + 20 && sy < c.bottom - 20;
-    if (visible) return;
-    void setCenter(r.x + r.w / 2, r.y + r.h / 2, { zoom: v.zoom, duration: reducedMotion() ? 0 : 220 });
-  }, [getViewport, setCenter]);
-  const stepHistory = useCallback((dir: "undo" | "redo") => {
-    const r = (dir === "undo" ? undo : redo)(history.current);
-    if (!r) return;
-    setDeleted(null);
-    history.current = r.history;
-    // Selection after a step: what the step brought back, else what was selected and still exists;
-    // never a card the step did not touch (a quick Backspace would delete it).
-    const had = new Set(latest.current.nodes.map((n) => n.id));
-    const wasSel = new Set(latest.current.nodes.filter((n) => n.selected).map((n) => n.id));
-    const back = r.apply.nodes.filter((n) => !had.has(n.id)).map((n) => n.id);
-    // Else the item the step changed (a Like, a move, a colour), so the panel shows what was undone.
-    const prevById = new Map(latest.current.nodes.map((n) => [n.id, n]));
-    // Compared as a save would write them, so measuring and a reload from disk never count as a change.
-    const touched = r.apply.nodes.filter((n) => { const p = prevById.get(n.id); return p && savedText([p], []) !== savedText([n], []); }).map((n) => n.id);
-    const sel = new Set(back.length ? back : touched.length ? touched : r.apply.nodes.some((n) => !had.has(n.id)) ? [] : [...wasSel].filter((id) => r.apply.nodes.some((n) => n.id === id)));
-    setNodes(r.apply.nodes.map((n) => {
-      const on = sel.has(n.id);
-      const m = n.dragging ? { ...n, dragging: false } : n;
-      return !!m.selected === on ? m : { ...m, selected: on };
-    }));
-    setEdges(r.apply.edges);
-    // An undo you cannot see looks like nothing happened: bring the changed item into view.
-    const before = new Map(latest.current.nodes.map((n) => [n.id, n]));
-    const same = (a: BoardNode, b: BoardNode) => savedText([a], []) === savedText([b], []);
-    const changed = r.apply.nodes.find((n) => { const p = before.get(n.id); return !p || !same(p, n); });
-    if (changed) setTimeout(() => revealIfHidden(changed.id), 60);
-    else {
-      // Something was taken away (an undone comment or card): show where it was.
-      const kept = new Set(r.apply.nodes.map((n) => n.id));
-      const gone = latest.current.nodes.find((n) => !kept.has(n.id));
-      if (gone) revealFlowRect(nodeRect(latest.current.nodes, gone.id));
-    }
-  }, [setNodes, setEdges, revealIfHidden, revealFlowRect]);
-  // Without a reason mode: the card on show, the cards skipped and how many got a reason this round. Null = off.
-  // The board is remounted per board, so a board switch ends it.
-  const [queue, setQueue] = useState<{ current: string | null; skipped: Set<string>; done: number } | null>(null);
-  // On-card video: one card plays at a time; keys act on the one selected card.
+    const pruned = pruneEdgeSelection(nodes, edges);
+    if (pruned !== edges) setEdges(pruned);
+  }, [nodes, edges, setEdges]);
+
+  const view = useMemo(() => inspectorView(nodes, edges, selectedIds), [nodes, edges, selectedIds]);
+  // What Claude did, for the panel: to the one selected item, or its last changes when nothing is selected.
+  const claudeView = useMemo(() => {
+    if (view.kind === "many") return null;
+    const [id] = selectedIds;
+    const mark = selectedIds.length === 1 ? (nodes.find((n) => n.id === id)?.data.claude ?? (edges.find((e) => e.id === id)?.data?.claude as ClaudeMark | undefined)) : undefined;
+    const recs = view.kind === "summary" ? changes.slice(0, 5) : mark ? changes.filter((c) => c.id === mark.change) : [];
+    const state = left({ nodes, edges }, recs);
+    const shown = recs.map((rec, i) => ({ rec, left: state[i] ?? "no" }));
+    if (view.kind === "summary") return <RecentChanges changes={shown} onUndo={undoClaude} />;
+    return mark ? <ItemChange id={id} made={mark.made === true} at={mark.at} change={shown[0]} onUndo={undoClaude} /> : null;
+    // `transcripts`: what is left of a change depends on the files that are there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, nodes, edges, selectedIds, changes, transcripts, left, undoClaude]);
+
+  // Screen readers hear an arrow by its ends ("Arrow: Memo → Golden Hour"), not by internal ids.
+  const flowEdges = useMemo(() => edges.map((e) => ({ ...e, ariaLabel: `Arrow: ${edgeLabel(nodes, e)}` })), [edges, nodes]);
+  const flowNodes = useMemo(() => nodes.map(withAriaLabel), [nodes]);
+
+  // ---- video and pins ----
+
+  // One card plays at a time; keys act on the one selected card.
   const playback = usePlayback((id) => {
     const n = latest.current.nodes.find((x) => x.id === id);
     return n?.type === "media" ? n.data.video : undefined;
   });
-  const selectedVideo = useMemo(() => {
-    const n = selectedNodeIds.length === 1 ? nodes.find((x) => x.id === selectedNodeIds[0]) : undefined;
-    return n?.type === "media" && n.data.play && !n.data.missing ? { id: n.id, play: n.data.play } : null;
-  }, [nodes, selectedNodeIds]);
-  const selectedVideoRef = useRef(selectedVideo);
-  selectedVideoRef.current = selectedVideo;
   const playbackRef = useRef(playback);
   playbackRef.current = playback;
+  const { playingId, stop, seekTime } = playback;
   // Selecting another card or the canvas pauses the playing card on its frame.
-  const { playingId, stop } = playback;
   useEffect(() => {
     if (playingId && !selectedNodeIds.includes(playingId)) stop();
   }, [playingId, selectedNodeIds, stop]);
+
+  const pins = usePins(nodes, setNodes);
+  const pinsRef = useRef<PinUi>(pins);
+  pinsRef.current = pins;
+  useEffect(() => {
+    // Leaving the board (another board, closing, quitting): what is being typed on a pin goes in first.
+    const leave = () => {
+      if (pinsRef.current.open) flushSync(() => pinsRef.current.commit());
+      return flush();
+    };
+    saveRef.current = leave;
+    return () => {
+      if (saveRef.current === leave) saveRef.current = null;
+    };
+  }, [saveRef, flush]);
+  /** A new pin on a card, which becomes the selection so its panel and marks follow. */
+  const startPin = useCallback((id: string, spot: PinSpot) => {
+    select(id);
+    pinsRef.current.start(id, spot);
+  }, [select]);
+  // Enter, Esc, close or delete ends the pin tool and hands focus back to the card.
+  const donePin = useCallback((id: string) => {
+    toSelectTool();
+    requestAnimationFrame(() => focusNode(id));
+  }, [toSelectTool]);
+  // A video pin that opens brings its frame with it.
+  const openT = pins.open?.t;
+  const openKey = pins.open ? `${pins.open.node}/${pins.open.pin}` : null;
+  useEffect(() => {
+    const o = pinsRef.current.open;
+    if (o && o.pin !== null && openT !== undefined) seekTime(o.node, openT);
+  }, [openKey, openT, seekTime]);
+  const pinList = (v: typeof view) =>
+    v.kind !== "card" || v.node.data.kind === "Audio" ? null : (
+      <PinList
+        pins={v.node.data.pins ?? []}
+        on={pins.open?.node === v.node.id ? pins.open.pin : null}
+        onOpen={(p) => {
+          if (p.t !== undefined) seekTime(v.node.id, p.t);
+          pins.show(v.node.id, p.id);
+        }}
+        onPinCard={() => pins.start(v.node.id, {})}
+        onMove={(p, x, y) => pins.move(v.node.id, p.id, x, y)}
+        onRemove={(p) => pins.remove(v.node.id, p.id)}
+      />
+    );
+
+  // ---- the layers list ----
+
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   // Kept here so closing the left panel does not forget what was selected last.
   const prevSelected = useRef<string[]>(selectedIds);
-
-  const onSelectRow = useCallback((row: LayerRow) => {
-    if (row.kind === "inbox") return;
-    if (row.kind === "edge") {
-      setEdges((es) => selectOnly(es, row.id));
-      setNodes((ns) => selectOnly(ns, null));
-      return;
-    }
-    setNodes((ns) => selectOnly(ns, row.id));
-    setEdges((es) => selectOnly(es, null));
-    const n = getInternalNode(row.id);
-    if (n) {
-      const w = n.measured.width ?? 0;
-      const h = n.measured.height ?? 0;
-      setCenter(n.internals.positionAbsolute.x + w / 2, n.internals.positionAbsolute.y + h / 2, { zoom: getZoom(), duration: reducedMotion() ? 0 : 200 });
-    }
-  }, [setNodes, setEdges, setCenter, getZoom, getInternalNode]);
-
-  // Select only `id` and pan it to the centre: at most 300ms, decelerating; none under reduced motion.
-  const showCard = useCallback((id: string) => {
-    setNodes((ns) => selectOnly(ns, id));
-    setEdges((es) => selectOnly(es, null));
-    const n = getInternalNode(id);
-    if (!n) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const w = n.measured.width ?? 0;
-    const h = n.measured.height ?? 0;
-    const duration = reduced ? 0 : 260;
-    const zoom = getZoom();
-    void setCenter(n.internals.positionAbsolute.x + w / 2, n.internals.positionAbsolute.y + h / 2, { zoom, duration, ease: easeOutCubic });
-    // Check where it really landed (a pinned comment's stored position can lag its card) and correct if it is not in view.
-    setTimeout(() => {
-      const el = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
-      const c = canvasEl.current?.getBoundingClientRect();
-      if (!el || !c) return;
-      const r = el.getBoundingClientRect();
-      const pl = document.querySelector("aside.left")?.getBoundingClientRect().right ?? c.left;
-      const pr = document.querySelector("aside.right")?.getBoundingClientRect().left ?? c.right;
-      const cx = (Math.max(c.left, pl) + Math.min(c.right, pr)) / 2;
-      const cy = (c.top + c.bottom) / 2;
-      const dx = cx - (r.left + r.width / 2);
-      const dy = cy - (r.top + r.height / 2);
-      const v = getViewport();
-      // A long jump can still be in flight (zoomed out halfway): finish it at the zoom it started from.
-      if (Math.abs(v.zoom - zoom) > 0.001) {
-        void setCenter(n.internals.positionAbsolute.x + w / 2, n.internals.positionAbsolute.y + h / 2, { zoom, duration: reduced ? 0 : 160 });
-        return;
-      }
-      const inView = r.left >= Math.max(c.left, pl) && r.right <= Math.min(c.right, pr) && r.top >= c.top && r.bottom <= c.bottom - 80;
-      if (inView) return;
-      void setViewport({ x: v.x + dx, y: v.y + dy, zoom: v.zoom }, { duration: reduced ? 0 : 160 });
-    }, duration + 60);
-  }, [setNodes, setEdges, setCenter, getZoom, getInternalNode, getViewport, setViewport]);
-  const enterQueue = useCallback(() => {
-    const first = nextInQueue(latest.current.nodes, new Set(), null);
-    setQueue({ current: first, skipped: new Set(), done: 0 });
-    if (first) showCard(first);
-  }, [showCard]);
-  const stepQueue = useCallback((q: { current: string | null; skipped: Set<string>; done: number }, gotReason: boolean) => {
-    const skipped = gotReason || !q.current ? q.skipped : new Set(q.skipped).add(q.current);
-    const next = nextInQueue(latest.current.nodes, skipped, q.current);
-    setQueue({ current: next, skipped, done: q.done + (gotReason ? 1 : 0) });
-    if (next) showCard(next);
-  }, [showCard]);
-  const currentNode = queue?.current ? nodes.find((n) => n.id === queue.current) : undefined;
-  // A queued card deleted elsewhere is skipped, never shown stale.
-  useEffect(() => {
-    if (queue?.current && !currentNode) stepQueue(queue, false);
-  }, [queue, currentNode, stepQueue]);
-  // Selecting another card or the canvas by hand ends the mode; the mode's own selection (the current card alone) does not.
-  // Once finished, any selection by hand ends it: the selection it finished with is held to compare.
-  const finishedSel = useRef<string[] | null>(null);
-  useEffect(() => {
-    if (!queue) return;
-    if (queue.current) {
-      finishedSel.current = null;
-      if (!queueStays(nodes, queue.current, selectedIds)) setQueue(null);
-      return;
-    }
-    if (finishedSel.current === null) finishedSel.current = selectedIds;
-    else if (!finishedStays(finishedSel.current, selectedIds)) setQueue(null);
-  }, [queue, nodes, selectedIds]);
-  useEffect(() => {
-    if (!queue) finishedSel.current = null;
-  }, [queue]);
-  // Closing the right panel ends the mode.
-  useEffect(() => {
-    if (!ui.rightOpen) setQueue(null);
-  }, [ui.rightOpen]);
-  const refocus = useRef(false);
-  const queueProps = useMemo<QueueProps | null>(() => {
-    if (!queue) return null;
-    const { index, total } = queueCounts(nodes, queue.skipped, queue.done, queue.current);
-    const node = currentNode?.type === "media" ? currentNode : null;
-    const id = queue.current;
-    return {
-      index,
-      total,
-      node,
-      onVerdict: (v) => id && setNodes((ns) => applyVerdict(ns, [id], v)),
-      onReason: (text) => id && setNodes((ns) => setReason(ns, id, text)),
-      onNext: () => {
-        // Enter on an empty reason stays put; a reason saves and moves on.
-        if (node && node.data.reason?.trim()) stepQueue(queue, true);
-      },
-      // Skip throws away a half-typed reason, so the card stays without one (user, 2026-12-11).
-      onSkip: () => {
-        if (id && node?.data.reason) setNodes((ns) => setReason(ns, id, ""));
-        stepQueue(queue, false);
-      },
-      onDone: () => {
-        refocus.current = true;
-        setQueue(null);
-      },
-    };
-  }, [queue, nodes, currentNode, setNodes, stepQueue]);
-  // Done or Esc hands focus to the summary's button, else the selected card, else the canvas; never to the page body.
-  useEffect(() => {
-    if (queue || !refocus.current) return;
-    refocus.current = false;
-    const el =
-      document.querySelector<HTMLElement>(".right .facts-btn") ??
-      canvasEl.current?.querySelector<HTMLElement>(".react-flow__node.selected") ??
-      canvasEl.current;
-    el?.focus({ preventScroll: true });
-  }, [queue]);
-
-  // Clicking a card on the canvas reveals it in the tree, even when it was already selected.
-  // Reveal these nodes in the tree: open every collapsed ancestor.
+  /** Reveals these nodes in the list: opens every collapsed frame above them. */
   const reveal = useCallback((ns: BoardNode[], ids: string[]) => {
     const open = ids.flatMap((id) => ancestorIds(ns, id));
-    if (open.length === 0) return;
-    setCollapsed((c) => {
-      if (!open.some((id) => c.has(id))) return c;
-      const next = new Set(c);
-      for (const id of open) next.delete(id);
-      return next;
-    });
+    setCollapsed((c) => (open.some((id) => c.has(id)) ? new Set([...c].filter((id) => !open.includes(id))) : c));
   }, []);
+  const onSelectRow = useCallback((row: LayerRow) => {
+    if (row.kind === "inbox") return;
+    select(row.id);
+    if (row.kind !== "edge") centreOn(row.id, 200);
+  }, [select, centreOn]);
+  /** Selects a card and brings it to the middle. */
+  const showCard = useCallback((id: string) => {
+    reveal(latest.current.nodes, [id]);
+    select(id);
+    jumpTo(id);
+  }, [reveal, select, jumpTo]);
 
-  // Clicking a card on the canvas reveals it in the tree, even when it was already selected.
-  // With the comment tool a click on a card pins a comment there (a click on a comment is ignored).
-  const pinComment = useCallback((e: React.MouseEvent, onNodeId: string | null) => {
-    const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    setNodes((ns) => {
-      const id = newId("comment", ns);
-      // A canvas comment placed inside a frame joins that frame, like a dropped card.
-      return reparent(makeComment(at, ns.map((n) => (n.selected ? { ...n, selected: false } : n)), onNodeId), id);
-    });
-    setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    dispatch({ type: "tool", tool: "select" });
-    keepNewInView();
-  }, [screenToFlowPosition, setNodes, setEdges, keepNewInView]);
+  // ---- files that come in ----
 
-  // Right-click on an item: it becomes the selection (unless already part of it) and gets the bar's actions as a menu.
-  const [ctxAt, setCtxAt] = useState<DOMRect | null>(null);
-  const closeCtx = useCallback(() => setCtxAt(null), []);
-  const onEdgeContextMenu = useCallback((e: React.MouseEvent, edge: Edge) => {
-    e.preventDefault();
-    setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
-    setEdges((es) => es.map((x) => (x.id === edge.id ? { ...x, selected: true } : x.selected ? { ...x, selected: false } : x)));
-    setCtxAt(new DOMRect(e.clientX, e.clientY, 0, 0));
-  }, [setNodes, setEdges]);
-  const onNodeContextMenu = useCallback((e: React.MouseEvent, node: BoardNode) => {
-    e.preventDefault();
-    if (!node.selected) {
-      setNodes((ns) => ns.map((n) => (n.id === node.id ? (n.selected ? n : { ...n, selected: true }) : n.selected ? { ...n, selected: false } : n)));
-      setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    }
-    setCtxAt(new DOMRect(e.clientX, e.clientY, 0, 0));
-  }, [setNodes, setEdges]);
-  const onNodeClick = useCallback((e: React.MouseEvent, node: BoardNode) => {
-    if (ui.tool === "comment") {
-      if (node.type !== "comment") pinComment(e, node.id);
-      return;
-    }
-    // Memo, Text and Emoji place on a card too, like Shape and Comment (FigJam drops a sticky anywhere).
-    if (ui.tool === "memo" || ui.tool === "text" || ui.tool === "emoji") {
-      paneClickRef.current?.(e);
-      return;
-    }
-    // A plain click (no drag) on one item of a multi-selection narrows the selection to it (Figma, Finder).
-    if (!e.shiftKey && !e.metaKey && !e.ctrlKey && node.selected && latest.current.nodes.filter((n) => n.selected).length + latest.current.edges.filter((x) => x.selected).length > 1) {
-      setNodes((ns) => selectOnly(ns, node.id));
-      setEdges((es) => selectOnly(es, null));
-    }
-    reveal(latest.current.nodes, [node.id]);
-  }, [ui.tool, pinComment, reveal, setNodes, setEdges]);
-  const paneClickRef = useRef<((e: React.MouseEvent) => void) | null>(null);
-
-  // While dragging, mark the frame the card would drop into (none when it stays in its own frame).
-  const onNodeDrag = useCallback((_: unknown, node: BoardNode) => {
-    const ns = latest.current.nodes.map((n) => (n.id === node.id ? { ...n, position: node.position } : n));
-    const target = frameAt(ns, node.id);
-    const next = target !== (node.parentId ?? null) ? target : null;
-    setDropId((cur) => (cur === next ? cur : next));
-  }, []);
-
-  // On release every dragged node joins the frame under its centre, or the canvas.
-  const onNodeDragStop = useCallback((_: unknown, __: BoardNode, dragged: BoardNode[]) => {
-    setDropId(null);
-    const ids = dragged.map((d) => d.id);
-    setNodes((ns) => {
-      let out = ns;
-      for (const id of ids) out = reparent(out, id);
-      return out;
-    });
-    justDropped.current = ids;
-  }, [setNodes]);
-  // After the drop is rendered, open the collapsed frames above what was dropped.
-  const justDropped = useRef<string[]>([]);
-  useEffect(() => {
-    if (justDropped.current.length === 0) return;
-    reveal(nodes, justDropped.current);
-    justDropped.current = [];
-  }, [nodes, reveal]);
-
-  // The panels float over the canvas, so opening one never moves the cards.
-  const toggleLeft = useCallback(() => dispatch({ type: "toggleLeft" }), []);
-
-  // First view: fit the loaded cards into the canvas, at most 100%.
-  const canvasEl = useRef<HTMLElement>(null);
-  // Opening a board (new, switched, Back/Forward) puts keyboard focus on its canvas unless something else holds it.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      if (!document.activeElement || document.activeElement === document.body) canvasEl.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(id);
-  }, [board]);
-  const onInit = useCallback(() => {
-    const el = canvasEl.current;
-    if (!el) return;
-    const left = VIEWPORTS.get(board.name);
-    if (left) { void setViewport(left); return; }
-    const rects = board.nodes.map((n) => nodeRect(board.nodes, n.id));
-    // The open panels cover the canvas edges: fit into what is left between them.
-    const insets = { ...FIT_INSETS, left: FIT_INSETS.left + (ui.leftOpen ? LEFT_W : 0), right: FIT_INSETS.right + (ui.rightOpen ? RIGHT_W : 0) };
-    void setViewport(fitViewport(rects, { w: el.clientWidth, h: el.clientHeight }, insets));
-  }, [board.nodes, board.name, setViewport]);
-
+  // The graph shows in the board's place; the board behind it takes no keys, paste or drop.
+  const [graph, setGraph] = useState(false);
   // Drop and Cmd+V add cards; a notice says what was skipped.
   const ingest = useIngest({
-    fs,
+    fs: viewing || cover !== null || graph ? null : fs,
     board: board.name,
     canvas: canvasEl,
     setNodes,
     setEdges,
     nodes: () => latest.current.nodes,
     screenToFlowPosition,
-    taken: () => new Set(latest.current.nodes.flatMap((n) => (n.type === "media" ? [n.data.file] : []))),
+    taken: () => new Set(mediaFiles(latest.current.nodes)),
   });
+  setMediaNotice(ingest.show);
   // Inspector Size for Video/PSD cards: the original's size, never the preview's.
   useSourcePixels(fs, board.name, nodes, setNodes);
   // Frame count and fps for cards that play their original.
   useVideoInfo(fs, board.name, nodes, setNodes);
-
-  // The board's loose files leave the Inbox once a card uses them (and come back if it is deleted).
-  const boardItems = useMemo(() => {
-    const used = new Set(nodes.flatMap((n) => (n.type === "media" ? [n.data.file, mdName(n.data)] : [])));
-    const left = board.inbox.filter((i) => !used.has(i.file));
-    return left.length === board.inbox.length ? board.inbox : left;
-  }, [nodes, board.inbox]);
+  // The board's loose files leave the Inbox once a card uses them, and are back the moment the card is deleted (or ⌘Z takes it back off).
+  const boardItems = useMemo(() => unusedItems(looseFiles, nodes), [nodes, looseFiles]);
   const inbox = useInbox({
     fs,
     board: board.name,
     boardItems,
     setNodes,
-    taken: () => new Set(latest.current.nodes.flatMap((n) => (n.type === "media" ? [n.data.file] : []))),
+    taken: () => new Set(mediaFiles(latest.current.nodes)),
     notify: ingest.show,
   });
   const rows = useMemo(() => buildLayerTree(nodes, edges, inbox.items.length), [nodes, edges, inbox.items.length]);
+  // While an older version is shown, the layers and the inspector are that version's.
+  const oldRows = useMemo(() => buildLayerTree(hist.nodes, hist.edges, inbox.items.length), [hist.nodes, hist.edges, inbox.items.length]);
+  const oldView = useMemo(() => inspectorView(hist.nodes, hist.edges, oldPicked), [hist.nodes, hist.edges, oldPicked]);
+  const onOldRow = (row: LayerRow) => {
+    hist.setNodes((ns) => selectOnly(ns, row.id));
+    hist.setEdges((es) => selectOnly(es, row.id));
+  };
 
-  // Selection bar: source link, comment, More.
-  const selectedSource = useMemo(() => {
-    const n = selectedNodeIds.length === 1 ? nodes.find((x) => x.id === selectedNodeIds[0]) : undefined;
-    return n?.type === "media" && n.data.source ? n.data.source : undefined;
-  }, [nodes, selectedNodeIds]);
-  const openSource = useCallback((url: string) => {
-    if (!/^https?:\/\//i.test(url)) return;
-    if (isTauri()) void openUrl(url);
-    else window.open(url, "_blank", "noopener");
-  }, []);
-  const commentOnSelection = useCallback(() => {
-    const ids = latest.current.nodes.filter((n) => n.selected && n.type !== "comment").map((n) => n.id);
-    if (ids.length === 0) return;
-    const r = nodeRect(latest.current.nodes, ids[0]);
-    // Beside the card; when the right panel leaves no room there, just above it. Never on the card itself.
-    const el = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(ids[0])}"]`);
-    const panel = document.querySelector("aside.right")?.getBoundingClientRect().left ?? window.innerWidth;
-    const roomRight = el ? panel - el.getBoundingClientRect().right : Infinity;
-    const at = roomRight > 280 ? { x: r.x + r.w + 8, y: r.y } : { x: r.x, y: r.y - 64 };
-    setNodes((ns) => makeComment(at, ns.map((n) => (n.selected ? { ...n, selected: false } : n)), ids[0]));
-    setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    keepNewInView();
-  }, [setNodes, setEdges, keepNewInView]);
+  const web = useWebPanel({
+    fs,
+    board: board.name,
+    canvasEl,
+    nodes,
+    latest,
+    setNodes,
+    setEdges,
+    applyCards: (cards) => applyOutside(cards, null),
+    loose: () => looseFiles.map((i) => i.file),
+    away: viewing || page !== null,
+    closePage: page === null ? null : notes.closePage,
+    clearOfPanel,
+    notice: ingest.show,
+    saveMedia: mediaHost() ? (ask) => media.ask(ask) : null,
+  });
+  const media = useSaveMedia({ fs, board: board.name, canvasEl, latest, setNodes, setEdges, panelOpen: !!web.shown, clearOfPanel, notice: ingest.show });
+
+  // ---- panels beside the board ----
+
+  const [pageWidth, setPageWidth] = useState(dockWidth);
   useEffect(() => {
-    if (!deleted) return;
-    const t = setTimeout(() => setDeleted(null), 4000);
+    const fit = () => setPageWidth(dockWidth());
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  // Find by look: the panel stays while its results lead about, across boards too.
+  const looking = useSyncExternalStore(lookStore.subscribe, lookStore.get);
+  const lookView = fs && !viewing && page === null ? looking.view : null;
+  const isLookedAt = !!lookView && !!lookCard && lookView.source.board === lookCard.board && lookView.source.file === lookCard.file;
+  // The reading panel: a mode that stays; it shows while the one selected card is a video or a sound.
+  const [reading, setReading] = useState(false);
+  const readCard = !lookView && reading && !viewing && page === null ? soundCard : null;
+  /** The card the wide panel was opened from; null when no wide panel shows. */
+  const wideFor = lookView ? `look ${lookView.source.file}` : (readCard?.id ?? null);
+  // The wider panel must not cover the card it was opened from.
+  useEffect(() => {
+    const at = readCard?.id ?? latest.current.nodes.find((n) => n.selected)?.id;
+    if (!wideFor || !at) return;
+    const id = requestAnimationFrame(() => clearOfReading(nodeRect(latest.current.nodes, at)));
+    return () => cancelAnimationFrame(id);
+    // Only the panel's opening (or its turning to another card) moves the board.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wideFor]);
+
+  const onTranscript = () => {
+    web.close();
+    lookStore.close();
+    setReading(lookView || web.shown ? true : !reading);
+  };
+  const onSimilar = () => {
+    web.close();
+    if (!web.shown && isLookedAt) return lookStore.close();
+    setReading(false);
+    lookStore.open(lookCard!);
+  };
+  // Another card with a picture selected: the panel turns to look from it (its colors and list are of the card before otherwise).
+  useEffect(() => {
+    const what = onSelected(lookView, looking.led, lookCard);
+    if (what === "led") lookStore.clearLed();
+    else if (what === "turn") {
+      setReading(false);
+      lookStore.open(lookCard!);
+    }
+    // Only a change of selection counts, not the panel's own state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookCard?.board, lookCard?.file]);
+  // One thing at a time beside the board: a page put there closes what stood there, and the other way round.
+  useEffect(() => {
+    if (!beside) return;
+    lookStore.giveWay();
+    setReading(false);
+  }, [beside]);
+  useEffect(() => {
+    if (beside && (looking.view || reading)) void notes.closePage();
+    // Only opening one of them counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!looking.view, reading]);
+  // Opening a page leaves the board's own states: an older version on view, its menu, the tool in hand.
+  useEffect(() => {
+    if (cover === null) return;
+    hist.back();
+    hist.setOpen(false);
+    toSelectTool();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cover !== null]);
+
+  /** How wide what stands on the right of the board is. */
+  const rightWidth = web.shown ? webPanelWidth() : beside ? pageWidth : wideFor ? READ_W : ui.rightOpen ? RIGHT_W : 0;
+  const saveFrame = useSaveFrame({ fs, board: board.name, latest, setNodes, setEdges, playback, showBoth: (a, b) => showBoth(a, b, rightWidth), notice: ingest.show });
+
+  // ---- going to things: cards, boards, pages, ideas ----
+
+  /** The board in sight: a page over it is put away, one beside it stays. */
+  const uncover = useCallback(() => (coverRef.current === null ? Promise.resolve(true) : notes.closePage()), [notes.closePage]);
+  // A found card: shown at once on this board, else after its board has opened.
+  const goToFound = useCallback((toBoard: string, file: string) => {
+    lookStore.goTo({ board: toBoard, file });
+    if (toBoard !== board.name) onOpenBoard(toBoard);
+  }, [board.name, onOpenBoard]);
+  useEffect(() => {
+    const go = looking.go;
+    if (!go || go.board !== board.name) return;
+    // The cards of a board that has just opened are measured first.
+    const t = setTimeout(() => {
+      lookStore.goTo(null);
+      const n = latest.current.nodes.find((x) => x.type === "media" && x.data.file === go.file);
+      if (!n) return;
+      showCard(n.id);
+      // The selection that follows was the panel's own doing; a later one is the user's.
+      setTimeout(() => lookStore.clearLed(), 500);
+    }, 160);
     return () => clearTimeout(t);
-  }, [deleted]);
-  const removeAndTell = useCallback((nodes: BoardNode[], edges: Edge[]) => {
-    const next = removeSelection(nodes, edges);
-    if (next.nodes === nodes && next.edges === edges) return false;
-    setNodes(next.nodes);
-    setEdges(next.edges);
-    // Arrows that went with their cards are not counted: "Deleted 1 item" after deleting one card.
-    const cards = nodes.length - next.nodes.length;
-    setDeleted({ n: cards > 0 ? cards : edges.length - next.edges.length, at: Date.now() });
-    deleteKey.current = "pending";
-    return true;
-  }, [setNodes, setEdges]);
-  const deleteSelection = useCallback(() => {
-    const { nodes, edges } = latest.current;
-    removeAndTell(nodes, edges);
-  }, [removeAndTell]);
-  const zoomToSelection = useCallback(() => {
-    const ids = latest.current.nodes.filter((n) => n.selected).map((n) => ({ id: n.id }));
-    if (ids.length) void fitView({ nodes: ids, duration: reducedMotion() ? 0 : 260, padding: chromePadding(48), maxZoom: 2 });
-  }, [fitView]);
-  // Wrap the selection in a new frame (Figma: Cmd+Option+G). Its cards are adopted; it nests in a frame it sits in.
-  const frameSelection = useCallback(() => {
-    const cur = latest.current.nodes;
-    const picked = cur.filter((n) => n.selected && n.type !== "comment");
-    if (picked.length === 0) return;
-    const made = makeFrame(frameBounds(picked.map((n) => nodeRect(cur, n.id)), 24), cur.map((n) => (n.selected ? { ...n, selected: false } : n)));
-    if (made.length === cur.length) return;
-    const frameId = made[made.length - 1].id;
-    setNodes(wrapExactly(made, picked.map((n) => n.id), frameId).map((n) => (n.id === frameId ? { ...n, selected: true } : n)));
-    setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    keepNewInView();
-    askFrameName(frameId);
-  }, [setNodes, setEdges, keepNewInView]);
-  const frameSelectionRef = useRef(frameSelection);
-  frameSelectionRef.current = frameSelection;
+  }, [looking.go, board.name, showCard]);
+  /** A card or a board that a page names: shown on its board, the page beside it. */
+  const showRef = ({ board: name, file }: RefTarget) => {
+    const there = boards.find((b) => nfc(b.id) === name)?.id;
+    if (!there) return notes.setSay({ text: `There is no board “${name}”` });
+    const look = file ? cards?.look(name, file) : null;
+    if (look?.state === "noCard") return notes.setSay({ text: `The card is no longer on ${name}` });
+    if (pageRef.current !== null) notes.setBeside(true);
+    if (file) goToFound(there, look?.state === "ok" ? look.card.file : file);
+    else if (there !== board.name) onOpenBoard(there);
+  };
+  const showRefNow = useRef(showRef);
+  showRefNow.current = showRef;
+
+  const showIdeas = () => {
+    if (!ui.leftOpen) dispatch({ type: "toggleLeft" });
+    notes.setTab("ideas");
+  };
+  const [ideaShown, setIdeaShown] = useState<{ idea: IdeaKey; n: number } | null>(null);
+  /** Leads to a joined thing: a page beside the board, a card on its board, an idea in its list. */
+  const goTo = (to: Thing) => {
+    if (to.kind === "idea") {
+      showIdeas();
+      setIdeaShown((was) => ({ idea: to.idea, n: (was?.n ?? 0) + 1 }));
+      return;
+    }
+    setGraph(false);
+    if (to.kind === "page") return void (coverRef.current === null ? notes.openBeside(to.path) : notes.openPage(to.path));
+    showRef({ board: nfc(to.board), file: to.kind === "card" ? to.file : null });
+  };
+  /** The left panel leads back from a page to the board behind it. */
+  const leaveTo = useCallback((id: string) => {
+    void uncover().then((left) => {
+      if (left && id !== board.name) onOpenBoard(id);
+    });
+  }, [uncover, board.name, onOpenBoard]);
+
+  // ---- the graph ----
+
+  // The page that was open when the graph came: closing the graph brings it back where it was.
+  const behindGraph = useRef<{ path: string; beside: boolean } | null>(null);
+  const graphStart = useRef<Thing | null>(null);
+  const openGraph = async () => {
+    const was = page === null ? null : { path: page, beside };
+    if (was && !(await notes.closePage())) return;
+    await Promise.resolve(saveRef.current?.()).catch(() => {});
+    behindGraph.current = was;
+    if (was) graphStart.current = { kind: "page", path: was.path };
+    else if (oneMedia) graphStart.current = { kind: "card", board: board.name, file: oneMedia.data.file };
+    else graphStart.current = latest.current.nodes.length > 0 ? { kind: "board", board: board.name } : null;
+    setGraph(true);
+  };
+  const closeGraph = () => {
+    setGraph(false);
+    const was = behindGraph.current;
+    behindGraph.current = null;
+    if (was && notes.wiki.index?.pages.has(was.path)) void (was.beside ? notes.openBeside(was.path) : notes.openPage(was.path));
+    focusSoon(canvasEl.current);
+  };
+  const openFromGraph = (n: GraphNode) => {
+    // An idea is shown in its list; the graph stays.
+    if (n.kind === "idea") return goTo({ kind: "idea", idea: n.idea! });
+    setGraph(false);
+    if (n.kind === "page") return void notes.openPage(n.page!);
+    if (n.kind === "card") return goToFound(n.board!, n.file!);
+    if (n.board !== board.name) onOpenBoard(n.board!);
+  };
+  useEffect(() => {
+    if (page !== null || viewing) setGraph(false);
+  }, [page, viewing]);
+
+  // ---- search ----
+
+  const [searching, setSearching] = useState(false);
+  const { said, looks, askLooks } = useSearchExtras({ fs, board: board.name, latest, transcripts, searching, flush });
+  const onSearchPick = (hit: SearchHit) => {
+    // An idea is shown in its list, beside whatever is open.
+    if (hit.kind === "idea") return goTo({ kind: "idea", idea: hit.idea });
+    hist.back();
+    // What was found is on the board or a page: the graph gets out of the way.
+    setGraph(false);
+    if (hit.kind === "page") return void notes.openPage(hit.id);
+    if (hit.kind === "away") return goTo({ kind: "card", board: hit.board, file: hit.file });
+    if (hit.kind === "board") return leaveTo(hit.id);
+    void uncover().then((left) => {
+      if (!left) return;
+      showCard(hit.id);
+      // Found in what is said: its transcript opens and the card goes to that line.
+      if (hit.kind === "card" && hit.at !== undefined) {
+        web.close();
+        setReading(true);
+        seekTime(hit.id, hit.at);
+      }
+      // Keyboard focus follows the jump, so arrows and Delete act on the card that was found.
+      requestAnimationFrame(() => focusNode(hit.id));
+    });
+  };
+
+  // ---- pages of the wiki ----
+
+  // A new page goes where the open one is, unless the user picks another folder.
+  const makePage = useCallback((name: string) => notes.ask({ what: "new", name, folder: pageRef.current?.startsWith("wiki/") ? pageRef.current.split("/").slice(1, -1).join("/") : undefined }), [notes.ask]);
+  const renamePage = useCallback((path: string) => notes.ask({ what: "rename", path }), [notes.ask]);
+  const movePage = useCallback((path: string) => notes.ask({ what: "rename", path, move: true }), [notes.ask]);
+  const deletePage = useCallback((path: string) => notes.ask({ what: "delete", path }), [notes.ask]);
+  const openPage = useCallback((path: string) => void notes.openPage(path), [notes.openPage]);
+  const openBeside = useCallback((path: string) => void notes.openBeside(path), [notes.openBeside]);
+  const pagesOf = useMemo(() => ({ index: notes.wiki.index, open: openBeside }), [notes.wiki.index, openBeside]);
+  // Links on a page: a page of the wiki, a card or board, or an address for the browser.
+  const follow = useMemo(
+    () => ({
+      wiki(target: string, part?: string) {
+        const to = notes.wiki.index?.resolve(target);
+        if (!to) return makePage(target);
+        if (part) jumpToPart(to, { part });
+        void notes.openPage(to);
+      },
+      url(url: string) {
+        const at = parseRefUrl(url);
+        if (at) showRefNow.current(at);
+        else openInBrowser(url);
+      },
+    }),
+    [notes.wiki.index, notes.openPage, makePage],
+  );
+  const pageActions = usePageActions(notes, pageRef);
+  const pageHist = usePageHistory(notes, cover);
+  const restorePage = useRef<((text: string) => void) | null>(null);
+  const closePageHistory = useHistoryClose(pageHist, ".pop-menu, .search, .dialog");
+  const oldPage = useMemo(() => pageHist.viewing && { text: pageHist.viewing.text, when: versionWhen(pageHist.viewing.version.at) }, [pageHist.viewing]);
+  const onRestorePage = () => {
+    const v = pageHist.viewing;
+    if (!v) return;
+    // The older version goes first: the page under it takes no focus while it is covered.
+    flushSync(() => {
+      pageHist.back();
+      pageHist.setOpen(false);
+    });
+    restorePage.current?.(v.text);
+    notes.setSay({ text: `Restored the version of ${versionWhen(v.version.at)}. ⌘Z takes it back` });
+  };
+
+  /** The board, or one frame of it, as a new page beside it. */
+  const writeUpPage = (frame?: string) => {
+    const of = frame ? latest.current.nodes.find((n) => n.id === frame) : undefined;
+    const name = pageNameFrom((of?.type === "frame" && of.data.title.trim()) || board.name);
+    notes.ask({ what: "new", name, beside: true, first: { body: writeUp(board.name, latest.current.nodes, frame), sources: boardLink(board.name) } });
+  };
+  // Things of the board put on a page: on the one beside it, else on the one picked.
+  const [adding, setAdding] = useState<string[] | null>(null);
+  const addToPage = useCallback((ids: readonly string[]) => {
+    const pieces = piecesOf(board.name, latest.current.nodes.filter((n) => ids.includes(n.id)));
+    if (pieces.length === 0) return;
+    const at = notes.beside ? pageRef.current : null;
+    if (at && notes.wiki.index?.pages.get(at)?.access === "edit") putOn(at, pieces);
+    else setAdding(pieces);
+  }, [board.name, notes.beside, notes.wiki.index]);
+
+  // ---- ideas and connections ----
+
+  const ideas = useIdeas(notes);
+  const openIdeas = useMemo(() => (ideas?.list ?? []).filter((i) => !i.done), [ideas?.list]);
+  const [ideaAsked, setIdeaAsked] = useState(0);
+  const askIdea = () => {
+    showIdeas();
+    setIdeaAsked((n) => n + 1);
+  };
+  const connect = useConnect(notes, ideas);
+  const arrows = useArrows(fs ?? null, notes.setSay);
+  // What the picker joins something to; open while set.
+  const [joining, setJoining] = useState<{ from: Thing; and?: Thing } | null>(null);
+  const joinFrom = useCallback((from: Thing) => setJoining({ from }), []);
+  /** Joins two things that were brought together, in whichever way they can be. */
+  const bond = (a: Thing, b: Thing) => {
+    const how = bondOf(a, b, notes.wiki.index);
+    if (typeof how !== "string") notes.setSay({ text: how.no });
+    else if (how === "text") void connect?.join(a, b);
+    else if (how === "through") setJoining({ from: a, and: b });
+    else if (a.kind === "card" && b.kind === "card") void arrows.draw(a.board, a.file, b.file);
+  };
+  const thingOf = useCallback((end: End): Thing | null => {
+    if (end.kind !== "page") return end;
+    const path = notes.wiki.index?.resolve(end.name);
+    return path ? { kind: "page", path } : null;
+  }, [notes.wiki.index]);
+  /** A page made from an idea keeps what the idea is about, and the idea leads to it. */
+  const ideaPage = (idea: Idea) => {
+    const { words, about } = splitIdea(idea.text);
+    const said = plain(words || idea.text);
+    const name = pageNameFrom(said);
+    const body = [name === said ? "" : words, about.length > 0 ? `Related: ${about.map((l) => endText(l.end)).join(", ")}` : ""].filter(Boolean).join("\n\n");
+    notes.ask({ what: "new", name, beside: true, first: { body }, then: (path) => connect?.join({ kind: "idea", idea }, { kind: "page", path }, true) });
+  };
+  /** What the right panel lists the connections of: the one card, or the board when nothing is selected. */
+  const shownThing: Extract<Thing, { kind: "board" | "card" }> | null =
+    oneMedia ? { kind: "card", board: board.name, file: oneMedia.data.file } : picked.length === 0 ? { kind: "board", board: board.name } : null;
+  const connections = notes.wiki.index && shownThing && (
+    <Connections of={shownThing} wiki={notes.wiki.index} ideas={ideas?.list ?? []} connect={connect} onGo={goTo} onConnect={joinFrom} />
+  );
+
+  // ---- what the pointer does on the canvas ----
+
+  const { addComment, commentOnSelection, addMemo, addWrittenMemo, addPageCard, frameSelection, duplicate } = useAddItems({ canvasEl, latest, setNodes, setEdges, keepNewInView });
+  /** A page or an idea from its list, put on the board once the board is in sight. */
+  const placePage = useCallback((path: string, at?: XYPosition) => {
+    void uncover().then((left) => left && !viewingRef.current && addPageCard(path, at));
+  }, [uncover, addPageCard]);
+  const placeIdea = (text: string) => void uncover().then((left) => left && !viewingRef.current && addWrittenMemo(text));
+  const { onConnect, onConnectEnd } = useConnectArrows(nodes, setEdges);
+  const drag = useCardDrag({ nodes, latest, setNodes, reveal, onPage: addToPage });
+  const draw = useDrawTools({ tool: ui.tool, dispatch, latest, setNodes, setEdges, keepNewInView });
+  // The emoji the Emoji tool places; picked in the toolbar.
+  const [emoji, setEmoji] = useState("👍");
   // Picking the Frame tool with two or more items selected wraps them, instead of waiting for a drawn frame.
   useEffect(() => {
     if (ui.tool !== "frame") return;
     if (latest.current.nodes.filter((n) => n.selected && n.type !== "comment").length < 2) return;
-    frameSelectionRef.current();
-    dispatch({ type: "tool", tool: "select" });
-  }, [ui.tool]);
-  const onlyComments = selectedNodeIds.length > 0 && selectedNodeIds.every((id) => nodes.find((n) => n.id === id)?.type === "comment");
-  const oneFrame = selectedNodeIds.length === 1 && nodes.find((n) => n.id === selectedNodeIds[0])?.type === "frame" ? selectedNodeIds[0] : null;
-  const oneTextNode = selectedNodeIds.length === 1 ? nodes.find((n) => n.id === selectedNodeIds[0]) : undefined;
-  const oneText = oneTextNode && (oneTextNode.type === "memo" || oneTextNode.type === "comment") && oneTextNode.data && (oneTextNode.data as { look?: string }).look !== "emoji" ? oneTextNode.id : null;
-  const canDup = selectedNodeIds.some((id) => { const n = nodes.find((x) => x.id === id); return !!n && canDuplicate(n); });
-  const duplicate = useCallback(() => {
-    // A copy that lands outside its frame leaves the frame (membership matches what is drawn); focus goes to the copy.
-    setNodes((ns) => {
-      const before = new Set(ns.map((n) => n.id));
-      let out = duplicateSelected(ns);
-      for (const c of out.filter((n) => !before.has(n.id))) out = reparent(out, c.id);
-      return out;
-    });
-    let tries = 0;
-    const go = () => {
-      const copy = latest.current.nodes.find((n) => n.selected);
-      const el = copy && document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(copy.id)}"]`);
-      if (el) { el.focus({ preventScroll: true }); if (document.activeElement === el) return; }
-      if (++tries < 20) requestAnimationFrame(go);
-    };
-    requestAnimationFrame(go);
-    setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    keepNewInView();
-  }, [setNodes, setEdges, keepNewInView]);
-  const duplicateRef = useRef(duplicate);
-  duplicateRef.current = duplicate;
-  const moreItems = useMemo<MenuItem[]>(() => [
-    ...(oneFrame ? [{ label: "Rename frame", hint: "↵", onSelect: () => window.dispatchEvent(new CustomEvent(RENAME_FRAME, { detail: oneFrame })) }] : []),
-    ...(oneText ? [{ label: "Edit text", hint: "↵", onSelect: () => window.dispatchEvent(new CustomEvent(EDIT_TEXT, { detail: oneText })) }] : []),
-    ...(canDup ? [{ label: "Duplicate", hint: "⌘D", onSelect: duplicate }] : []),
-    { label: "Frame selection", hint: "⌥⌘G", onSelect: frameSelection },
-    { label: "Zoom to selection", hint: "⇧2", onSelect: zoomToSelection },
-    { label: "Copy as Markdown", onSelect: () => void copyText(boardMarkdown(board.name, latest.current.nodes.filter((n) => n.selected), latest.current.edges)) },
+    frameSelection();
+    toSelectTool();
+  }, [ui.tool, frameSelection, toSelectTool]);
+
+  /** A click with a tool that places something there, on the canvas or on a card. Shape is placed on pointer up (click or drag), so its drag can set the size. */
+  const placeAt = (e: React.MouseEvent, onNodeId: string | null) => {
+    const at = { x: e.clientX, y: e.clientY };
+    if (ui.tool === "comment") addComment(at, onNodeId);
+    else if (ui.tool === "memo") addMemo(at);
+    else if (ui.tool === "text" || ui.tool === "emoji") addMemo(at, ui.tool, emoji);
+    else return;
+    toSelectTool();
+  };
+  const onNodeClick = (e: React.MouseEvent, node: BoardNode) => {
+    if (ui.tool === "pin") {
+      const spot = spotAt(e, node, playback);
+      if (spot) startPin(node.id, spot);
+      return;
+    }
+    // Memo, Text and Emoji place on a card too, like Shape and Comment (FigJam drops a sticky anywhere); a comment on a comment is ignored.
+    if (ui.tool === "comment" || ui.tool === "memo" || ui.tool === "text" || ui.tool === "emoji") {
+      if (ui.tool !== "comment" || node.type !== "comment") placeAt(e, node.id);
+      return;
+    }
+    // A plain click (no drag) on one item of a multi-selection narrows the selection to it (Figma, Finder).
+    const { nodes: ns, edges: es } = latest.current;
+    if (!e.shiftKey && !e.metaKey && !e.ctrlKey && node.selected && [...ns, ...es].filter((x) => x.selected).length > 1) select(node.id);
+    // Clicking a card reveals it in the layers list, even when it was already selected.
+    reveal(ns, [node.id]);
+  };
+
+  // Right-click on an item: it becomes the selection (unless already part of it) and gets the bar's actions as a menu.
+  const [ctxAt, setCtxAt] = useState<DOMRect | null>(null);
+  const closeCtx = useCallback(() => setCtxAt(null), []);
+  const openMenuAt = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setCtxAt(new DOMRect(e.clientX, e.clientY, 0, 0));
+  };
+  const onNodeContextMenu = (e: React.MouseEvent, node: BoardNode) => {
+    if (!node.selected) select(node.id);
+    openMenuAt(e);
+  };
+  const onEdgeContextMenu = (e: React.MouseEvent, edge: Edge) => {
+    select(edge.id);
+    openMenuAt(e);
+  };
+
+  // ---- the selection's actions ----
+
+  const zoomToSelection = () => {
+    const ids = latest.current.nodes.filter((n) => n.selected).map((n) => ({ id: n.id }));
+    if (ids.length) void fitView({ nodes: ids, duration: motion(260), padding: chromePadding(48), maxZoom: 2 });
+  };
+  const copySelection = () => void copyText(boardMarkdown(board.name, latest.current.nodes.filter((n) => n.selected), latest.current.edges));
+  const onComment = one && one.type !== "comment" ? commentOnSelection : undefined;
+  const deleteItem: MenuItem = { label: "Delete", danger: true, hint: "⌫", onSelect: () => void deleteSelection() };
+  const moreItems = (): MenuItem[] => {
+    const items: MenuItem[] = [];
+    if (one?.type === "frame") items.push({ label: "Rename frame", hint: "↵", onSelect: () => askItem(RENAME_FRAME, one.id) });
+    if (one?.type === "memo" && one.data.look !== "emoji") items.push({ label: "Edit text", hint: "↵", onSelect: () => askItem(EDIT_TEXT, one.id) });
+    if (one?.type === "comment" && one.data.author !== CLAUDE) items.push({ label: "Edit text", onSelect: () => askItem(EDIT_TEXT, one.id) });
+    if (one?.type === "page") items.push({ label: "Open page", hint: "↵", onSelect: () => openBeside(one.data.page) });
+    if (soundCard && selectedVideo && stillHost()) items.push({ label: "Save frame", onSelect: () => saveFrame(soundCard.id) });
+    if (picked.some(canDuplicate)) items.push({ label: "Duplicate", hint: "⌘D", onSelect: duplicate });
+    if (notes.wiki.index) {
+      if (one?.type === "frame") items.push({ label: "Write up as page…", onSelect: () => writeUpPage(one.id) });
+      if (piecesOf(board.name, picked).length > 0) items.push({ label: beside ? "Add to the open page" : "Add to page…", onSelect: () => addToPage(selectedNodeIds) });
+    }
+    return [
+      ...items,
+      { label: "Frame selection", hint: "⌥⌘G", onSelect: frameSelection },
+      { label: "Zoom to selection", hint: "⇧2", onSelect: zoomToSelection },
+      { label: "Copy as Markdown", onSelect: copySelection },
+      "sep",
+      deleteItem,
+    ];
+  };
+  const contextItems = (): MenuItem[] => [
+    ...(selectedSource ? [{ label: "Open source link", onSelect: () => openInBrowser(selectedSource) }] : []),
+    ...(selectedPage ? [{ label: "Save media…", onSelect: () => media.askFromCard(selectedPage) }] : []),
+    ...(onComment ? [{ label: "Comment", onSelect: onComment }] : []),
     "sep",
-    { label: "Delete", danger: true, hint: "⌫", onSelect: deleteSelection },
-  ], [oneFrame, oneText, canDup, duplicate, frameSelection, zoomToSelection, deleteSelection, board.name]);
+    ...moreItems(),
+  ];
 
-  const [searching, setSearching] = useState(false);
-  const onSearchPick = useCallback((hit: SearchHit) => {
-    if (hit.kind === "board") onOpenBoard(hit.id);
-    else {
-      reveal(latest.current.nodes, [hit.id]);
-      showCard(hit.id);
-      // Keyboard focus follows the jump, so arrows and Delete act on the card that was found.
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(hit.id)}"]`)?.focus({ preventScroll: true }));
-    }
-  }, [onOpenBoard, reveal, showCard]);
-  const markdown = useCallback(() => boardMarkdown(board.name, latest.current.nodes, latest.current.edges), [board.name]);
-  // The emoji the Emoji tool places; picked in the toolbar.
-  const [emoji, setEmoji] = useState("👍");
-  // Memo tool: a click on empty canvas drops a memo centered there and returns to select.
-  const onPaneClick = useCallback((e: React.MouseEvent) => {
-    if (ui.tool === "comment") {
-      pinComment(e, null);
-      return;
-    }
-    // Shape is placed on pointer up (click or drag), so its drag can set the size.
-    if (ui.tool === "shape") return;
-    const look: MemoLook | undefined = ui.tool === "text" || ui.tool === "emoji" ? ui.tool : undefined;
-    if (ui.tool !== "memo" && !look) return;
-    const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    setNodes((ns) => {
-      const made = makeMemo(at, ns, undefined, look, look === "emoji" ? emoji : "");
-      // Text starts where you click (its first letter at the pointer), as in FigJam; the others centre on it.
-      const memo = look === "text" ? { ...made, position: { x: at.x - 8, y: made.position.y } } : made;
-      // A memo placed inside a frame becomes that frame's child.
-      return reparent([...ns.map((n) => (n.selected ? { ...n, selected: false } : n)), memo], memo.id);
-    });
-    setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    dispatch({ type: "tool", tool: "select" });
-    keepNewInView();
-    // An emoji has no text field to take focus, so the new emoji itself does (Enter, Shift+F10 and Delete act on it).
-    if (look === "emoji") {
-      let tries = 0;
-      const go = () => {
-        const el = document.querySelector<HTMLElement>(".react-flow__node-memo.selected");
-        if (el && focusSelectedNode() && document.activeElement === el) return;
-        if (++tries < 20) requestAnimationFrame(go);
-      };
-      requestAnimationFrame(go);
-    }
-  }, [ui.tool, emoji, pinComment, screenToFlowPosition, setNodes, setEdges, keepNewInView]);
-  paneClickRef.current = onPaneClick;
+  const [keysShown, setKeysShown] = useState(false);
+  const closeKeys = useCallback(() => setKeysShown(false), []);
+  useBoardKeys({
+    canvasEl,
+    latest,
+    setNodes,
+    setEdges,
+    dispatch,
+    tool: ui.tool,
+    viewing,
+    covered: cover !== null || graph,
+    selectedVideo,
+    playback,
+    onStep: steps.step,
+    onDelete: deleteSelection,
+    onDuplicate: duplicate,
+    onFrameSelection: frameSelection,
+    onMenu: setCtxAt,
+    onPinCard: (id) => pins.start(id, {}),
+    onOpenPage: openBeside,
+    onSearch: () => setSearching(true),
+    onIdea: askIdea,
+    onShortcuts: () => setKeysShown(true),
+  });
 
-  const onConnect = useCallback((c: Connection) => {
-    // A drag from or onto a card's body joins the sides that face each other.
-    if (c.sourceHandle === "body" || c.targetHandle === "body") {
-      const box = (id: string) => {
-        const n = getInternalNode(id);
-        return n ? { x: n.internals.positionAbsolute.x, y: n.internals.positionAbsolute.y, w: n.measured.width ?? 0, h: n.measured.height ?? 0 } : null;
-      };
-      const a = box(c.source);
-      const b = box(c.target);
-      if (!a || !b) return;
-      const mid = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-      c = {
-        ...c,
-        sourceHandle: c.sourceHandle === "body" ? sideToward(a, mid(b)) : c.sourceHandle,
-        targetHandle: c.targetHandle === "body" ? sideToward(b, mid(a)) : c.targetHandle,
-      };
-    }
-    setEdges((es) => connectEdge(nodes, es, c));
-  }, [nodes, setEdges, getInternalNode]);
-  // An arrow let go over a card's body (not exactly on a dot) still connects, to the side facing the pointer (FigJam).
-  const onConnectEnd = useCallback((e: MouseEvent | TouchEvent, s: FinalConnectionState) => {
-    if (s.isValid || !s.fromNode || !s.fromHandle) return;
-    const pt = "changedTouches" in e ? e.changedTouches[0] : e;
-    if (!pt) return;
-    const el = document.elementsFromPoint(pt.clientX, pt.clientY).map((x) => x.closest<HTMLElement>(".react-flow__node")).find((x) => x && x.dataset.id !== s.fromNode!.id);
-    const id = el?.dataset.id;
-    const target = id ? getInternalNode(id) : undefined;
-    if (!id || !target) return;
-    const at = screenToFlowPosition({ x: pt.clientX, y: pt.clientY });
-    const box = { x: target.internals.positionAbsolute.x, y: target.internals.positionAbsolute.y, w: target.measured.width ?? 0, h: target.measured.height ?? 0 };
-    onConnect({ source: s.fromNode.id, sourceHandle: s.fromHandle.id ?? null, target: id, targetHandle: sideToward(box, at) });
-  }, [getInternalNode, screenToFlowPosition, onConnect]);
+  // ---- opening the board ----
 
-  // Subscribe once; the handler reads the latest state from a ref.
+  // Opening a board (new, switched, Back/Forward) puts keyboard focus on its canvas unless something else holds it.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
-        e.preventDefault();
-        setSearching(true);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === "KeyG" && !isTypingTarget(e.target)) {
-        e.preventDefault();
-        frameSelectionRef.current();
-        return;
-      }
-      // Cmd+A selects every card on the board, not the window's text.
-      // ⌘D duplicates (FigJam); the browser's bookmark shortcut never runs.
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "KeyD" || e.key.toLowerCase() === "d") && !isTypingTarget(e.target)) {
-        e.preventDefault();
-        if (onBoardTarget(e.target) || (e.target instanceof Element && e.target.closest(".react-flow__node-toolbar, aside.right"))) duplicateRef.current();
-        return;
-      }
-      // ⌘A on a button or panel would select the app's own text; it does nothing there.
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "KeyA" || e.key.toLowerCase() === "a") && !onBoardTarget(e.target) && !isTypingTarget(e.target)) {
-        e.preventDefault();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "KeyA" || e.key.toLowerCase() === "a") && onBoardTarget(e.target)) {
-        e.preventDefault();
-        setNodes((ns) => ns.map((n) => (n.selected || n.hidden ? n : { ...n, selected: true })));
-        // From the bare canvas, focus goes to a selected card so the arrow keys nudge the selection.
-        if (e.target instanceof Element && !e.target.closest(".react-flow__node")) requestAnimationFrame(() => focusSelectedNode());
-        return;
-      }
-      const hk = historyKey(e);
-      if (hk) {
-        // In a text field the field's own undo runs.
-        if (isTypingTarget(e.target)) return;
-        // ⌘Z works from anywhere in the window (Figma), so the Undo the toast offers always runs; only an open menu or dialog keeps it.
-        if (e.target instanceof Element && e.target.closest("[role=dialog], .pop-menu")) return;
-        e.preventDefault();
-        stepHistory(hk);
-        // Keyboard focus follows the restored selection (also when the card had been deleted and focus sat on the canvas).
-        refocusSelected = true;
-        return;
-      }
-      if (isDeleteKey(e)) {
-        // Only from the board itself (a card, an arrow, the canvas): Backspace on any button, menu or field leaves the board alone.
-        if (!onBoardTarget(e.target)) return;
-        let { nodes, edges } = latest.current;
-        // From a layer row, the row with the focus ring is what goes, not whatever is selected on the canvas.
-        const rowId = e.target instanceof Element && isLayerRow(e.target) ? e.target.closest<HTMLElement>("[data-row]")?.dataset.row : undefined;
-        // From a layer row Delete removes what is visibly selected, and only when that row's item is part of it:
-        // a row that merely has the focus ring never deletes anything (nor the canvas selection behind it).
-        if (rowId) {
-          const rowSel = nodes.some((n) => n.id === rowId && n.selected) || edges.some((x) => x.id === rowId && x.selected);
-          if (!rowSel) { e.preventDefault(); return; }
-        }
-        // From a row, focus goes to the next row (or the one before), so a list can be cleaned up key by key.
-        const rowEl = rowId && e.target instanceof Element ? e.target.closest<HTMLElement>("[data-row]") : null;
-        const rows = rowEl ? [...document.querySelectorAll<HTMLElement>("aside.left [data-row]")] : [];
-        const at = rowEl ? rows.indexOf(rowEl) : -1;
-        const depth = (r: HTMLElement) => Number(r.style.getPropertyValue("--d")) || 0;
-        // Skip the deleted frame's own children (deeper rows right after it).
-        const nextRow = at >= 0 ? (rows.slice(at + 1).find((r) => depth(r) <= depth(rowEl!)) ?? rows[at - 1])?.dataset.row : undefined;
-        if (removeAndTell(nodes, edges)) {
-          e.preventDefault();
-          // The next row takes the focus ring but nothing is selected (Figma), so a second Delete never removes it by surprise.
-          if (nextRow) setTimeout(() => document.querySelector<HTMLElement>(`aside.left [data-row="${CSS.escape(nextRow)}"] button`)?.focus(), 30);
-        }
-        return;
-      }
-      // Tab from the selected, focused card goes to its selection bar first, not through every other card.
-      if (e.key === "Tab" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const id = focusedNodeId();
-        const first = document.querySelector<HTMLElement>(".ctx button:not(:disabled)");
-        if (id && first && latest.current.nodes.find((n) => n.id === id)?.selected) {
-          e.preventDefault();
-          first.focus();
-          return;
-        }
-      }
-      if (e.key === "Tab" && e.shiftKey && (e.target as Element | null)?.closest?.(".ctx") && e.target === document.querySelector(".ctx button:not(:disabled)")) {
-        e.preventDefault();
-        focusSelectedNode();
-        return;
-      }
-      // Shift+F10 opens the focused card's menu (the Mac keyboard has no menu key).
-      if (e.key === "F10" && e.shiftKey) {
-        const edgeEl = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>(".react-flow__edge") : null;
-        const selEdge = latest.current.edges.find((x) => x.selected);
-        if ((edgeEl || selEdge) && !latest.current.nodes.some((n) => n.selected)) {
-          e.preventDefault();
-          const r = (edgeEl ?? document.querySelector<HTMLElement>(".react-flow__edge.selected"))?.getBoundingClientRect();
-          if (r) setCtxAt(new DOMRect(r.left + r.width / 2, r.top + r.height / 2, 0, 0));
-          return;
-        }
-        const id = focusedNodeId();
-        const el = id ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`) : null;
-        if (id && el) {
-          e.preventDefault();
-          if (!latest.current.nodes.find((n) => n.id === id)?.selected) {
-            setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, selected: true } : n.selected ? { ...n, selected: false } : n)));
-          }
-          const r = el.getBoundingClientRect();
-          setCtxAt(new DOMRect(r.left + 12, r.top + Math.min(r.height, 40), 0, 0));
-          return;
-        }
-      }
-      const sel = selectedVideoRef.current;
-      const vk = videoKey(e, sel);
-      if (vk && sel) {
-        e.preventDefault();
-        if (vk === "toggle") playbackRef.current.toggle(sel.id);
-        else playbackRef.current.step(sel.id, vk === "next" ? 1 : -1);
-        return;
-      }
-      // Enter on one selected item: a frame gets its name field, a card's Why field takes focus.
-      if (e.key === "Enter" && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !isTypingTarget(e.target) && !(e.target as Element | null)?.closest?.("button, [role=button], a")) {
-        const sel = latest.current.nodes.filter((n) => n.selected);
-        if (sel.length === 1 && sel[0].type === "frame") {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent(RENAME_FRAME, { detail: sel[0].id }));
-          return;
-        }
-        if (sel.length === 1 && (sel[0].type === "memo" || sel[0].type === "comment")) {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent(EDIT_TEXT, { detail: sel[0].id }));
-          return;
-        }
-        if (sel.length === 1 && sel[0].type === "media") {
-          const why = document.querySelector<HTMLTextAreaElement>("aside.right textarea");
-          if (why) {
-            e.preventDefault();
-            why.focus();
-            return;
-          }
-        }
-      }
-      // Esc drops any tool back to Select (Figma, FigJam); a menu or field that took the key has already handled it.
-      if (e.key === "Escape" && !e.defaultPrevented && !isTypingTarget(e.target)) {
-        dispatch({ type: "tool", tool: "select" });
-        return;
-      }
-      // Tool letters work from the board and the toolbar, not while a panel or top-bar control has focus.
-      const t = e.target instanceof Element ? e.target : null;
-      if (!onBoardTarget(e.target) && !t?.closest(".toolbar-wrap")) return;
-      const tool = keyToTool(e);
-      if (tool) dispatch({ type: "tool", tool });
-    };
-    // After a key that removed or blurred the focused element (delete, undo, Esc, Enter in a field),
-    // focus goes to the selected card, else the first card, never the page body.
-    let hadFocus = false;
-    let refocusSelected = false;
-    let lastNode: string | null = null;
-    let lastBox: DOMRect | null = null;
-    // Whether the last thing you did was with the pointer or with Tab/arrows: a mouse user gets no focus ring after a delete.
-    let viaPointer = true;
-    const onPointerDownCapture = () => { viaPointer = true; };
-    // Tab onto a card selects it (Figma), so the panel and bar follow the keyboard.
-    let quiet = false;
-    const onFocusIn = (e: FocusEvent) => {
-      if (viaPointer || quiet) return;
-      const el = e.target instanceof HTMLElement && e.target.classList.contains("react-flow__node") ? e.target : null;
-      const id = el?.dataset.id;
-      if (!id || latest.current.nodes.find((n) => n.id === id)?.selected) return;
-      setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, selected: true } : n.selected ? { ...n, selected: false } : n)));
-      setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    };
-    const onKeyDownCapture = (e: KeyboardEvent) => {
-      if (e.key === "Tab" || e.key.startsWith("Arrow")) viaPointer = false;
-      hadFocus = !!document.activeElement && document.activeElement !== document.body;
-      lastNode = focusedNodeId();
-      lastBox = lastNode ? document.activeElement!.getBoundingClientRect() : null;
-    };
-    const onKeyUp = () => {
-      if (refocusSelected) {
-        refocusSelected = false;
-        // A restored card is hidden until measured; try for a few frames.
-        let tries = 0;
-        const go = () => {
-          const el = document.querySelector<HTMLElement>(".react-flow__node.selected, .react-flow__edge.selected");
-          if (el && focusSelectedNode() && document.activeElement === el) return;
-          if (++tries < 12) requestAnimationFrame(go);
-        };
-        requestAnimationFrame(go);
-        return;
-      }
-      if (!hadFocus) return;
-      requestAnimationFrame(() => {
-        // Focus moved here is a resting place, not a choice: it does not select.
-        quiet = true;
-        requestAnimationFrame(() => { quiet = false; });
-        if (document.activeElement && document.activeElement !== document.body) return;
-        if (document.querySelector("[role=dialog], [aria-modal=true], .pop-menu") || menuClosedRecently()) return;
-        const same = lastNode ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(lastNode)}"]`) : null;
-        if (same) same.focus({ preventScroll: true });
-        else if (focusSelectedNode()) return;
-        else if (viaPointer) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
-        else {
-          // Keyboard: the card nearest to the one that went.
-          const all = [...document.querySelectorAll<HTMLElement>(".react-flow__node:not(.react-flow__node-frame)")];
-          const at = lastBox ? { x: lastBox.left + lastBox.width / 2, y: lastBox.top + lastBox.height / 2 } : { x: 0, y: 0 };
-          const dist = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - at.x, r.top + r.height / 2 - at.y); };
-          all.sort((a, b) => dist(a) - dist(b))[0]?.focus({ preventScroll: true });
-        }
-      });
-    };
-    // Esc on the board clears the selection, every time (React Flow's own Esc on a card toggles it back on).
-    const onEscCapture = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      // Esc in the selection bar goes back to the card it belongs to.
-      if (e.target instanceof Element && e.target.closest(".react-flow__node-toolbar") && !document.querySelector(".pop-menu")) {
-        e.preventDefault();
-        e.stopPropagation();
-        focusSelectedNode();
-        return;
-      }
-      if (!onBoardTarget(e.target)) return;
-      if (document.querySelector(".pop-menu, [role=dialog], .frame-label-edit")) return;
-      const { nodes, edges } = latest.current;
-      if (!nodes.some((n) => n.selected) && !edges.some((x) => x.selected)) {
-        // Nothing left to clear: React Flow's own Esc would select the focused card again, so Esc never adds a selection.
-        if (e.target instanceof Element && e.target.closest(".react-flow__node, .react-flow__edge")) { e.stopPropagation(); e.preventDefault(); }
-        return;
-      }
-      e.stopPropagation();
-      e.preventDefault();
-      setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
-      setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-      dispatch({ type: "tool", tool: "select" });
-    };
-    window.addEventListener("keydown", onEscCapture, true);
-    window.addEventListener("keydown", onKeyDownCapture, true);
-    window.addEventListener("pointerdown", onPointerDownCapture, true);
-    document.addEventListener("focusin", onFocusIn);
-    // Safety net: whatever removed the focused element (a menu item, a board switch, a rename), focus never rests on the page body.
-    const onFocusOut = () => {
-      // Runs after the key-driven focus fixes (next card after a delete, the restored card after undo) have had their turn.
-      setTimeout(() => {
-        if (document.activeElement && document.activeElement !== document.body) return;
-        if (document.querySelector("[role=dialog], [aria-modal=true], .pop-menu")) return;
-        if (!focusSelectedNode()) canvasEl.current?.focus({ preventScroll: true });
-      }, 120);
-    };
-    document.addEventListener("focusout", onFocusOut);
-    // The library credit stays visible but is not a Tab stop between the zoom chip and the inbox.
-    document.querySelector(".react-flow__attribution a")?.setAttribute("tabindex", "-1");
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onEscCapture, true);
-      window.removeEventListener("keydown", onKeyDownCapture, true);
-      window.removeEventListener("pointerdown", onPointerDownCapture, true);
-      document.removeEventListener("focusin", onFocusIn);
-      document.removeEventListener("focusout", onFocusOut);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [setNodes, setEdges, stepHistory, removeAndTell]);
-
-  // Frame tool: drag a rectangle anywhere on the canvas (even over cards); on release it becomes a frame.
-  const [draft, setDraft] = useState<{ from: XYPosition; to: XYPosition } | null>(null);
-  // Pen tool: each drag on the canvas is one stroke; the tool stays on for the next one.
-  const [stroke, setStroke] = useState<XYPosition[] | null>(null);
-  const onCanvasPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (ui.tool === "pen" && e.button === 0) {
-      const t = e.target as Element;
-      if (!t.closest(".react-flow") || t.closest(".react-flow__panel")) return;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setStroke([{ x: e.clientX, y: e.clientY }]);
-      return;
-    }
-    if ((ui.tool !== "frame" && ui.tool !== "shape") || e.button !== 0) return;
-    const t = e.target as Element;
-    if (!t.closest(".react-flow") || t.closest(".react-flow__panel")) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const p = { x: e.clientX, y: e.clientY };
-    setDraft({ from: p, to: p });
+    const id = requestAnimationFrame(() => {
+      if (focusIsFree()) canvasEl.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [board]);
+  // First view: where the board was left, else its cards fitted into the canvas, at most 100%.
+  const onInit = () => {
+    const el = canvasEl.current;
+    if (!el) return;
+    const before = VIEWPORTS.get(board.name);
+    if (before) return void setViewport(before);
+    const rects = board.nodes.map((n) => nodeRect(board.nodes, n.id));
+    // The open panels cover the canvas edges: fit into what is left between them.
+    const insets = { ...FIT_INSETS, left: FIT_INSETS.left + (ui.leftOpen ? LEFT_W : 0), right: FIT_INSETS.right + (beside ? pageWidth : ui.rightOpen ? RIGHT_W : 0) };
+    void setViewport(fitViewport(rects, { w: el.clientWidth, h: el.clientHeight }, insets));
   };
-  const onCanvasPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    if (stroke) {
-      const last = stroke[stroke.length - 1];
-      if (Math.hypot(e.clientX - last.x, e.clientY - last.y) >= 2) setStroke([...stroke, { x: e.clientX, y: e.clientY }]);
-      return;
-    }
-    if (draft) setDraft({ from: draft.from, to: { x: e.clientX, y: e.clientY } });
-  };
-  const onCanvasPointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    if (stroke) {
-      const pts = stroke.map((p) => screenToFlowPosition(p));
-      setStroke(null);
-      setNodes((ns) => {
-        const ink = makeInk(pts, ns);
-        return ink ? reparent([...ns, ink], ink.id) : ns;
-      });
-      return;
-    }
-    if (!draft) return;
-    // A tool hotkey pressed mid-drag cancels the draft.
-    if (ui.tool !== "frame" && ui.tool !== "shape") {
-      setDraft(null);
-      return;
-    }
-    const a = screenToFlowPosition(draft.from);
-    const b = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    setDraft(null);
-    if (ui.tool === "shape") {
-      // Shape: a drag draws it at that size (FigJam); a click places the default size there.
-      const dragged = Math.abs(e.clientX - draft.from.x) > 6 || Math.abs(e.clientY - draft.from.y) > 6;
-      setNodes((ns) => {
-        const base = makeMemo(dragged ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : b, ns, undefined, "shape");
-        const shape = dragged
-          ? { ...base, position: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, width: Math.max(MIN_SIZE.memo, Math.abs(b.x - a.x)), height: Math.max(MIN_SIZE.memo, Math.abs(b.y - a.y)) }
-          : base;
-        return reparent([...ns.map((n) => (n.selected ? { ...n, selected: false } : n)), shape], shape.id);
-      });
-      setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-      dispatch({ type: "tool", tool: "select" });
+  const onTake: React.ComponentProps<typeof InboxCard>["onTake"] = (item, at, free) =>
+    void inbox.take(item, at, free).then(() => {
+      // Once now and once after the picture has loaded and given the card its real size.
       keepNewInView();
-      return;
+      setTimeout(keepNewInView, 450);
+      // A click or key press hands focus to the new card, so the next key acts on it.
+      if (free === true) onFrames(() => !!document.querySelector(".react-flow__node.selected") && focusSelectedNode(), 30);
+    });
+
+  const canvasClass = viewing ? "canvas is-old" : ui.tool === "hand" ? "canvas is-hand" : ui.tool === "select" ? "canvas" : "canvas is-crosshair";
+  const bodyClass = ["body", ui.leftOpen && "l-open", (ui.rightOpen || wideFor) && "r-open", wideFor && "reading", web.shown && "web-open", beside && "page-beside"].filter(Boolean).join(" ");
+  const bodyStyle = web.shown ? ({ "--web-w": `${web.width}px` } as CSSProperties) : beside ? ({ "--page-w": `${pageWidth}px` } as CSSProperties) : undefined;
+  const rightShown = ui.rightOpen || !!wideFor;
+
+  const historyMenu = (anchor: HTMLButtonElement) =>
+    cover !== null ? (
+      <HistoryMenu
+        of="page"
+        left={pageHist.left}
+        anchor={anchor}
+        state={pageHist.state}
+        versions={pageHist.versions}
+        viewing={pageHist.viewing}
+        busy={notes.wiki.index?.pages.get(cover)?.access !== "edit"}
+        startFailed={false}
+        selected={null}
+        onShow={pageHist.show}
+        onNow={pageHist.back}
+        onStart={() => {}}
+        onRestore={onRestorePage}
+        onClose={closePageHistory}
+      />
+    ) : (
+      <HistoryMenu
+        anchor={anchor}
+        state={hist.state}
+        versions={hist.versions}
+        viewing={hist.viewing}
+        busy={hist.busy}
+        startFailed={hist.startFailed}
+        selected={oldItem}
+        onShow={(v) => void hist.show(v)}
+        onNow={hist.back}
+        onStart={() => void hist.start()}
+        onRestore={(item) => void hist.restore(item)}
+        onClose={closeHistory}
+      />
+    );
+
+  const ideasPanel = (
+    <IdeasPanel
+      ideas={ideas}
+      asked={ideaAsked}
+      onPlace={viewing ? null : placeIdea}
+      onMakePage={ideaPage}
+      onOpenPage={openBeside}
+      connect={connect}
+      onGo={goTo}
+      onConnect={joinFrom}
+      thingOf={thingOf}
+      shown={ideaShown}
+    />
+  );
+  const pageTree = (
+    <PageTree
+      wiki={notes.wiki}
+      openPath={page}
+      toggled={notes.toggled}
+      onToggle={notes.toggle}
+      onOpenPage={openPage}
+      onRename={renamePage}
+      onMove={movePage}
+      onDelete={deletePage}
+      onBeside={openBeside}
+      onPlace={placePage}
+    />
+  );
+  const onLayerRow = (row: LayerRow) => {
+    if (viewing) return onOldRow(row);
+    if (cover !== null) return void notes.closePage().then((left) => left && onSelectRow(row));
+    setGraph(false);
+    onSelectRow(row);
+  };
+  const onListedBoard = (id: string) => {
+    if (cover !== null) return leaveTo(id);
+    setGraph(false);
+    if (id !== board.name) onOpenBoard(id);
+  };
+
+  const rightPanel = () => {
+    const closeAndRefocus = (close: () => void) => () => {
+      close();
+      requestAnimationFrame(() => focusSelectedNode());
+    };
+    if (cover !== null) {
+      return (
+        <PagePanel
+          wiki={notes.wiki}
+          path={cover}
+          onOpenPage={openPage}
+          onCreate={makePage}
+          boards={fs}
+          onOpenBoard={leaveTo}
+          changes={pageActions.changes.all}
+          onUndo={(c) => void pageActions.undoClaude(c)}
+          onLink={(from) => void pageActions.linkHere(from)}
+          ideas={ideas?.list ?? []}
+          connect={connect}
+          onGo={goTo}
+          onConnect={joinFrom}
+        />
+      );
     }
-    const rect = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
-    const { nodes: cur } = latest.current;
-    const made = makeFrame(rect, cur);
-    if (made === cur) return;
-    const frameId = made[made.length - 1].id;
-    // A frame drawn inside another frame nests in it and adopts that frame's cards it encloses.
-    const nested = adoptInto(reparent(made, frameId), frameId);
-    setNodes(sortParentsFirst(nested.map((n) => (n.selected && n.id !== frameId ? { ...n, selected: false } : n))));
-    setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
-    dispatch({ type: "tool", tool: "select" });
-    keepNewInView();
-    askFrameName(frameId);
+    if (lookView) return <LookPanel view={lookView} board={board.name} boards={boards} fs={fs!} onGo={goToFound} onClose={closeAndRefocus(lookStore.close)} />;
+    if (readCard) {
+      return (
+        <TranscriptPanel
+          key={readCard.id}
+          board={board.name}
+          card={readCard}
+          fs={fs}
+          names={transcripts}
+          playback={playback}
+          onClose={closeAndRefocus(() => setReading(false))}
+        />
+      );
+    }
+    if (viewing) return <RightPanel view={oldView} onStyle={onStyle} claude={null} pages={null} pins={pinList(oldView)} />;
+    return <RightPanel view={view} onStyle={onStyle} claude={claudeView} pages={connections} pins={pinList(view)} />;
   };
 
   return (
+    <PagesContext.Provider value={pagesOf}>
     <div className="win">
       <TooltipLayer />
       <Titlebar
         boardName={board.name}
-        notSaved={saveFailed || notSaved}
+        notSaved={saveFailed || notSaved || notes.failed}
         leftOpen={ui.leftOpen}
-        rightOpen={ui.rightOpen}
-        onToggleLeft={toggleLeft}
-        onToggleRight={() => dispatch({ type: "toggleRight" })}
+        rightOpen={ui.rightOpen || beside}
+        onToggleLeft={() => dispatch({ type: "toggleLeft" })}
+        onToggleRight={() => (beside ? void notes.closePage() : lookView ? lookStore.close() : readCard ? setReading(false) : dispatch({ type: "toggleRight" }))}
         boards={boards}
         canBack={canBack}
         canForward={canForward}
@@ -1151,23 +1112,82 @@ export function Board({ board, boards, onOpenBoard, onRenameBoard, onDeleteBoard
         onNewBoard={onNewBoard}
         onOpenBoard={onOpenBoard}
         onRenameBoard={onRenameBoard}
-        boardMarkdown={markdown}
+        boardMarkdown={() => boardMarkdown(board.name, latest.current.nodes, latest.current.edges)}
+        onWriteUp={notes.wiki.index ? () => writeUpPage() : null}
+        page={cover === null ? null : openPageName(cover)}
+        onBeside={cover === null ? null : () => notes.setBeside(true)}
+        onRenamePage={cover?.startsWith("wiki/") ? () => renamePage(cover) : null}
+        historyOpen={cover === null ? hist.open : pageHist.open}
+        onHistory={() => (cover === null ? hist.setOpen((o) => !o) : pageHist.setOpen((o) => !o))}
+        historyMenu={historyMenu}
       />
-      {searching && <SearchDialog nodes={nodes} boards={boards} openBoard={board.name} onPick={onSearchPick} onClose={() => setSearching(false)} />}
-      <div className={["body", ui.leftOpen && "l-open", ui.rightOpen && "r-open"].filter(Boolean).join(" ")}>
-        <main
-          ref={canvasEl}
-          tabIndex={-1}
-          data-tool={ui.tool}
-          onPointerDown={onCanvasPointerDown}
-          onPointerMove={onCanvasPointerMove}
-          onPointerUp={onCanvasPointerUp}
-          onPointerCancel={() => { setDraft(null); setStroke(null); }}
-          className={ui.tool === "hand" ? "canvas is-hand" : ui.tool === "select" ? "canvas" : "canvas is-crosshair"}>
+      {media.asked && mediaHost() && (
+        <SaveMedia key={media.asked.url} host={mediaHost()!} url={media.asked.url} pageTitle={media.asked.title} picture={media.asked.picture} onSave={media.start} onClose={media.cancel} />
+      )}
+      {web.shown && (
+        <WebPanel
+          key={web.shown.id}
+          host={webHost()!}
+          url={web.shown.url}
+          tab={web.shown.tab}
+          asked={web.shown.asked}
+          width={web.width}
+          text={web.text}
+          actions={web.actions(web.shown)}
+          onPage={web.onPage(web.shown)}
+          onClose={web.close}
+        />
+      )}
+      {adding && notes.wiki.index && (
+        <PagePicker
+          wiki={notes.wiki}
+          onPick={(path) => { putOn(path, adding); void notes.openBeside(path); }}
+          onNew={(name) => notes.ask({ what: "new", name, pieces: adding, beside: true })}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {joining && notes.wiki.index && ideas && connect && (
+        <ConnectPicker
+          key={joining.and ? "two" : "one"}
+          from={joining.from}
+          and={joining.and}
+          onBond={(to) => bond(joining.from, to)}
+          wiki={notes.wiki}
+          ideas={ideas}
+          boards={boards}
+          cards={cards}
+          connect={connect}
+          onClose={() => setJoining(null)}
+        />
+      )}
+      {searching && (
+        <SearchDialog
+          nodes={nodes}
+          boards={boards}
+          openBoard={board.name}
+          wiki={notes.wiki.index}
+          onPage={cover !== null}
+          onPick={onSearchPick}
+          onClose={() => setSearching(false)}
+          said={said}
+          looks={looks}
+          onColor={askLooks}
+          ideas={ideas?.list}
+          cards={cards}
+        />
+      )}
+      {keysShown && <ShortcutsDialog onClose={closeKeys} />}
+      <div className={bodyClass} style={bodyStyle}>
+        {mediaQueue() && <Downloads queue={mediaQueue()!} />}
+        <main ref={canvasEl} className={canvasClass} data-tool={ui.tool} inert={cover !== null || graph} tabIndex={-1} {...draw.handlers}>
           <EdgeDefs />
           <ToolContext.Provider value={ui.tool}>
-          <DropContext.Provider value={dropId}>
+          <DropContext.Provider value={drag.dropId}>
           <PlaybackContext.Provider value={playback}>
+          <SeenContext.Provider value={read}>
+          <PinContext.Provider value={pins}>
+          <StillContext.Provider value={stillHost() && !viewing ? saveFrame : null}>
+          <SavedContext.Provider value={web.saved}>
           <ReactFlow
             nodes={flowNodes}
             edges={flowEdges}
@@ -1191,11 +1211,13 @@ export function Board({ board, boards, onOpenBoard, onRenameBoard, onDeleteBoard
             multiSelectionKeyCode={["Shift", "Meta", "Control"]}
             selectionKeyCode="Shift"
             onNodeClick={onNodeClick}
+            onNodeDoubleClick={(_, n) => web.open(n.id)}
             onNodeContextMenu={onNodeContextMenu}
             onEdgeContextMenu={onEdgeContextMenu}
-            onNodeDrag={onNodeDrag}
-            onNodeDragStop={onNodeDragStop}
-            onPaneClick={onPaneClick}
+            onNodeDragStart={drag.onNodeDragStart}
+            onNodeDrag={drag.onNodeDrag}
+            onNodeDragStop={drag.onNodeDragStop}
+            onPaneClick={(e) => placeAt(e, null)}
             onConnect={onConnect}
             connectionMode={ConnectionMode.Loose}
             onConnectEnd={onConnectEnd}
@@ -1207,88 +1229,152 @@ export function Board({ board, boards, onOpenBoard, onRenameBoard, onDeleteBoard
             panOnScroll
             zoomOnScroll={false}
           >
-            <Background variant={BackgroundVariant.Lines} gap={48} color="#232323" lineWidth={1} />
-            <SelectionBar nodeIds={ctxAt || (ui.tool !== "select" && ui.tool !== "hand") ? [] : selectedNodeIds} verdict={barVerdict} canVerdict={barHasMedia} onVerdict={onVerdict} source={selectedSource} onOpenSource={openSource} onComment={onlyComments || selectedNodeIds.length !== 1 ? undefined : commentOnSelection} moreItems={moreItems} memoColor={barMemoColor} onMemoColor={onMemoColor} />
-            <ZoomChip />
-          </ReactFlow>
-          {ctxAt && selectedNodeIds.length === 0 && edges.some((x) => x.selected) && (
-            <PopMenu anchor={ctxAt} label="Arrow actions" onClose={closeCtx} items={[{ label: "Delete", danger: true, hint: "⌫", onSelect: deleteSelection }]} />
-          )}
-          {ctxAt && selectedNodeIds.length > 0 && (
-            <PopMenu
-              anchor={ctxAt}
-              label="Item actions"
-              onClose={closeCtx}
-              items={[
-                ...(barHasMedia
-                  ? [
-                      { label: "Like", checked: barVerdict === "like", onSelect: () => onVerdict("like") },
-                      { label: "Dislike", checked: barVerdict === "dislike", onSelect: () => onVerdict("dislike") },
-                      "sep" as const,
-                    ]
-                  : []),
-                ...(selectedSource ? [{ label: "Open source link", onSelect: () => openSource(selectedSource) }] : []),
-                ...(onlyComments || selectedNodeIds.length !== 1 ? [] : [{ label: "Comment", onSelect: commentOnSelection }]),
-                "sep" as const,
-                ...moreItems,
-              ]}
+            <BoardGrid />
+            <SelectionBar
+              nodeIds={ctxAt || (ui.tool !== "select" && ui.tool !== "hand") ? [] : selectedNodeIds}
+              source={selectedSource}
+              onOpenSource={openInBrowser}
+              onSaveMedia={selectedPage ? () => media.askFromCard(selectedPage) : undefined}
+              onTranscript={soundCard ? onTranscript : undefined}
+              transcriptOpen={reading && !lookView && !web.shown}
+              onSimilar={lookCard && lookHost() ? onSimilar : undefined}
+              similarOpen={!web.shown && isLookedAt}
+              onPin={takesPin ? () => dispatch({ type: "tool", tool: "pin" }) : undefined}
+              onComment={onComment}
+              moreItems={moreItems()}
+              memoColor={barMemoColor}
+              onMemoColor={onMemoColor}
             />
-          )}
+            {!viewing && <ZoomChip off={graph} />}
+            {!viewing && <PinCard onDone={donePin} />}
+          </ReactFlow>
+          {ctxAt && picked.length === 0 && edges.some((x) => x.selected) && <PopMenu anchor={ctxAt} label="Arrow actions" onClose={closeCtx} items={[deleteItem]} />}
+          {ctxAt && picked.length > 0 && <PopMenu anchor={ctxAt} label="Item actions" onClose={closeCtx} items={contextItems()} />}
+          </SavedContext.Provider>
+          </StillContext.Provider>
+          </PinContext.Provider>
+          </SeenContext.Provider>
           </PlaybackContext.Provider>
           </DropContext.Provider>
           </ToolContext.Provider>
-          <InboxCard
-            items={inbox.items}
-            onTake={(item, at, free) =>
-              void inbox.take(item, at, free).then(() => {
-                // Once now and once after the picture has loaded and given the card its real size.
-                keepNewInView();
-                setTimeout(keepNewInView, 450);
-                // A click or key press hands focus to the new card, so the next key acts on it.
-                if (free !== true) return;
-                let tries = 0;
-                const focusNew = () => {
-                  // React Flow keeps a new node hidden until it is measured, and a hidden node cannot take focus.
-                  const el = document.querySelector<HTMLElement>(".react-flow__node.selected");
-                  el?.focus();
-                  if (el && document.activeElement === el) return;
-                  if (++tries < 30) requestAnimationFrame(focusNew);
-                };
-                requestAnimationFrame(focusNew);
-              })
-            }
+          {hist.viewing && (
+            <>
+              <OldBoard view={hist} at={getViewport()} />
+              <div className="old-bar" role="status">
+                <span>{versionWhen(hist.viewing.version.at)}{hist.viewing.broken ? " can't be shown" : ", read-only"}</span>
+                <button type="button" className="hist-btn" onClick={hist.back}>Back to now</button>
+              </div>
+            </>
+          )}
+          <InboxCard inert={viewing} items={inbox.items} onTake={onTake} />
+          <Notices
+            notice={notice}
+            empty={nodes.length === 0}
+            ingest={ingest}
+            boardNote={boardNote}
+            onBoardUndo={(dir) => void onBoardUndo(dir)}
+            say={page === null ? notes.say : null}
+            viewing={viewing}
+            deleted={steps.deleted}
+            claudeNote={claude.note}
+            onHold={claude.hold}
+            onUndoClaude={undoClaude}
+            onCloseClaude={claude.close}
+            onUndo={() => steps.step("undo")}
           />
-          {notice && <p className="canvas-notice" role="alert">{notice}</p>}
-          {/* A new board says how to start; it goes away with the first item. */}
-          {!notice && nodes.length === 0 && <p className="canvas-notice canvas-hint">Drop videos, images or links here, or paste with ⌘V.</p>}
-          {!notice && ingest.notice && (
-            <p className="ingest-notice" role="alert" onPointerEnter={() => ingest.hover(true)} onPointerLeave={() => ingest.hover(false)}>
-              {ingest.notice}
-            </p>
-          )}
-          {!notice && !ingest.notice && deleted && (
-            <p className="ingest-notice toast" role="status" key={deleted.at}>
-              <span>Deleted {deleted.n === 1 ? "1 item" : `${deleted.n} items`}</span>
-              <button type="button" onClick={() => { setDeleted(null); stepHistory("undo"); }}>Undo</button>
-              <kbd>⌘Z</kbd>
-            </p>
-          )}
-          <FrameDraft from={draft?.from ?? null} to={draft?.to ?? null} />
-          {stroke && (
+          <FrameDraft from={draw.draft?.from ?? null} to={draw.draft?.to ?? null} />
+          {draw.stroke && (
             <svg className="ink-draft" aria-hidden="true">
-              <path d={inkPath(stroke.flatMap((p) => [p.x, p.y]))} />
+              <path d={inkPath(draw.stroke.flatMap((p) => [p.x, p.y]))} />
             </svg>
           )}
           <Toolbar tool={ui.tool} onTool={(tool) => dispatch({ type: "tool", tool })} emoji={emoji} onEmoji={setEmoji} />
         </main>
-        {/* Panels float over the canvas on a blurred, see-through material and slide in and out. */}
+        {page !== null && (
+          <PageView
+            wiki={notes.wiki}
+            path={page}
+            follow={follow}
+            left={ui.leftOpen ? LEFT_W : 0}
+            right={ui.rightOpen ? RIGHT_W : 0}
+            cards={cards}
+            dock={beside ? {
+              width: pageWidth,
+              drop: drag.overPage,
+              head: (
+                <DockHead
+                  name={openPageName(page)}
+                  onBack={notes.backBeside}
+                  onRename={page.startsWith("wiki/") ? () => renamePage(page) : null}
+                  onFull={() => notes.setBeside(false)}
+                  onClose={() => void notes.closePage()}
+                />
+              ),
+            } : null}
+            saveRef={notes.saveRef}
+            conflictRef={notes.conflictRef}
+            frozen={notes.frozen}
+            onFailed={notes.setFailed}
+            onCreate={makePage}
+            changes={pageActions.changes.marked}
+            old={oldPage}
+            onBack={pageHist.back}
+            restoreRef={restorePage}
+          >
+            <SaidNote say={notes.say} className="pv-toast" />
+          </PageView>
+        )}
+        {graph && fs && (
+          <GraphView
+            fs={fs}
+            boards={boards}
+            wiki={notes.wiki.index}
+            ideas={openIdeas}
+            looks={cards}
+            connect={connect}
+            start={graphStart.current}
+            onOpen={openFromGraph}
+            onConnect={joinFrom}
+            onJoin={bond}
+            arrows={arrows}
+            onClose={closeGraph}
+          >
+            <SaidNote say={notes.say} />
+          </GraphView>
+        )}
+        {/* Panels float over the canvas on a blurred, see-through material and slide in and out; opening one never moves the cards. */}
         <div className={ui.leftOpen ? "side side-l" : "side side-l is-closed"} inert={!ui.leftOpen}>
-          <LeftPanel boards={boards} openId={board.name} onOpenBoard={onOpenBoard} onNewBoard={onNewBoard} onSearch={() => setSearching(true)} onRenameBoard={onRenameBoard} onDeleteBoard={onDeleteBoard} onBoardCounts={onBoardCounts} rows={rows} selectedIds={selectedIds} collapsed={collapsed} onCollapsedChange={setCollapsed} onSelectRow={onSelectRow} prevSelected={prevSelected} />
+          <LeftPanel
+            boards={boards}
+            openId={board.name}
+            onOpenBoard={onListedBoard}
+            onNewBoard={onNewBoard}
+            onSearch={() => setSearching(true)}
+            onKeys={() => setKeysShown(true)}
+            onGraph={fs && !viewing ? () => (graph ? closeGraph() : void openGraph()) : undefined}
+            graphOpen={graph}
+            onRenameBoard={onRenameBoard}
+            onDeleteBoard={onDeleteBoard}
+            onBoardCounts={onBoardCounts}
+            rows={viewing ? oldRows : rows}
+            selectedIds={viewing ? oldPicked : selectedIds}
+            collapsed={collapsed}
+            onCollapsedChange={setCollapsed}
+            onSelectRow={onLayerRow}
+            prevSelected={prevSelected}
+            tab={notes.tab}
+            onTab={notes.setTab}
+            onNewPage={notes.wiki.index ? () => makePage("") : null}
+            pageOpen={cover !== null}
+            ideas={ideasPanel}
+            pages={pageTree}
+          />
         </div>
-        <div className={ui.rightOpen ? "side side-r" : "side side-r is-closed"} inert={!ui.rightOpen}>
-          <RightPanel view={view} onVerdict={onVerdict} onReason={onReason} queue={queueProps} onEnterQueue={enterQueue} onStyle={onStyle} />
+        <div className={rightShown && !graph ? "side side-r" : "side side-r is-closed"} inert={!rightShown || viewing || !!web.shown || beside || graph}>
+          {rightPanel()}
         </div>
       </div>
     </div>
+    </PagesContext.Provider>
   );
 }

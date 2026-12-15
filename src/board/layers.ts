@@ -1,10 +1,14 @@
 import type { Edge } from "@xyflow/react";
 import type { IconName } from "./icons";
 import type { BoardNode } from "./types";
+import { pageName } from "../store/wiki";
+
+/** A frame with no name (the app never leaves one, other programs may) still has something to be called. */
+export const frameName = (title: string) => title.trim() || "Untitled frame";
 
 export type LayerRow = {
   id: string;
-  kind: "frame" | "media" | "memo" | "ink" | "comment" | "edge" | "inbox";
+  kind: "frame" | "media" | "memo" | "ink" | "comment" | "page" | "edge" | "inbox";
   icon: IconName;
   label: string;
   depth: number;
@@ -22,19 +26,24 @@ export function splitTail(raw: string): [head: string, tail: string] {
   return chars.length <= 12 ? ["", label] : [chars.slice(0, -12).join(""), chars.slice(-12).join("")];
 }
 
-const MEDIA_ICON = { Video: "video", Image: "image", PSD: "file", AI: "file", Link: "link" } as const;
+/** The icon of each kind of card. */
+export const MEDIA_ICON = { Video: "video", Image: "image", PSD: "file", AI: "file", Audio: "audio", Link: "link" } as const;
 
 /** What an empty memo-like item is called in the tree and to a screen reader. */
 const LOOK_NAME = { memo: "Memo", text: "Text", shape: "Shape", emoji: "Emoji" } as const;
 
-/** A card's name for assistive tech: what it is, then its verdict and whether it still needs a reason. */
+/** A card's name for assistive tech: what it is, then how many pins it has. */
 export function nodeAriaLabel(n: BoardNode): string {
+  const mark = n.data.claude;
+  return mark ? `${plainLabel(n)} (${mark.made ? "made" : "changed"} by Claude)` : plainLabel(n);
+}
+
+function plainLabel(n: BoardNode): string {
   switch (n.type) {
     case "media": {
       const d = n.data;
       const parts = [d.name, d.kind === "PSD" || d.kind === "AI" ? `${d.kind} file` : d.kind.toLowerCase()];
-      if (d.verdict) parts.push(d.verdict === "like" ? "liked" : "disliked");
-      if (!d.copying) parts.push(d.reason?.trim() ? `why: ${d.reason.trim()}` : "no reason");
+      if (d.pins?.length) parts.push(d.pins.length === 1 ? "1 pin" : `${d.pins.length} pins`);
       return parts.join(", ");
     }
     case "memo": {
@@ -43,11 +52,15 @@ export function nodeAriaLabel(n: BoardNode): string {
       return text ? `${kind}: ${text}` : kind;
     }
     case "frame":
-      return `Frame: ${n.data.title}`;
+      return `Frame: ${frameName(n.data.title)}`;
+    case "page":
+      return `Page: ${pageName(n.data.page)}`;
     case "ink":
       return "Drawing";
-    case "comment":
-      return `Comment by ${n.data.author}: ${n.data.text}`;
+    case "comment": {
+      const k = n.data.replies?.length ?? 0;
+      return [`Comment by ${n.data.author}: ${n.data.text}`, ...(k ? [k === 1 ? "1 reply" : `${k} replies`] : []), ...(n.data.resolved ? ["resolved"] : [])].join(", ");
+    }
   }
 }
 
@@ -55,11 +68,13 @@ export function nodeRow(n: BoardNode, depth: number): LayerRow {
   const parentId = n.parentId;
   switch (n.type) {
     case "frame":
-      return { id: n.id, kind: "frame", icon: "frame", label: n.data.title, depth, parentId };
+      return { id: n.id, kind: "frame", icon: "frame", label: frameName(n.data.title), depth, parentId };
     case "media":
       return { id: n.id, kind: "media", icon: MEDIA_ICON[n.data.kind], label: n.data.name, depth, parentId };
     case "memo":
       return { id: n.id, kind: "memo", icon: n.data.look ?? "memo", label: n.data.text.trim() || LOOK_NAME[n.data.look ?? "memo"], depth, parentId };
+    case "page":
+      return { id: n.id, kind: "page", icon: "file", label: pageName(n.data.page), depth, parentId };
     case "ink":
       return { id: n.id, kind: "ink", icon: "pen", label: "Drawing", depth, parentId };
     case "comment":
@@ -132,8 +147,4 @@ export function visibleRows(
     return false;
   };
   return { rows: rows.filter((r) => !hidden(r)), collapsed: next };
-}
-
-export function selectOnly<T extends { id: string; selected?: boolean }>(items: T[], id: string | null): T[] {
-  return items.map((x) => ({ ...x, selected: x.id === id }));
 }

@@ -1,5 +1,6 @@
 import type { Node, NodeProps } from "@xyflow/react";
 import type { InkData } from "../types";
+import { ClaudeBadge } from "../ClaudeMark";
 
 /** SVG path through the stroke's points, smoothed with midpoints. */
 export function inkPath(points: number[]): string {
@@ -20,6 +21,7 @@ export function InkNode({ data, selected }: NodeProps<Node<InkData, "ink">>) {
       <svg aria-hidden="true" viewBox={`0 0 ${data.vw} ${data.vh}`} preserveAspectRatio="none" width="100%" height="100%" overflow="visible">
         <path d={inkPath(data.points)} vectorEffect="non-scaling-stroke" />
       </svg>
+      <ClaudeBadge mark={data.claude} selected={selected} />
     </div>
   );
 }

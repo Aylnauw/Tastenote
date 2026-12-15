@@ -1,19 +1,24 @@
 import type { Edge } from "@xyflow/react";
 import { frameZ, sortParentsFirst } from "../board/model/frames";
 import { newId } from "../board/model/ids";
-import { kindOf } from "../ingest/rules";
-import { FRONT_KEYS, knownKeyOf, parseMd, stringifyMd, type Front } from "./md";
-import type { BoardNode, CommentData, FrameData, InboxItem, InkData, ItemStyle, MediaData, MemoData } from "../board/types";
+import { AUDIO_AR, AUDIO_TW, kindOf } from "../ingest/rules";
+import { FRONT_KEYS, knownKeyOf, parseMd, stringifyMd, titleLine, type Front } from "./md";
+import { type ClaudeMark, readMark } from "./changes";
+import { isObj } from "./merge";
+import { mergePins, samePins } from "./pins";
+import type { BoardNode, CommentData, Reply, FrameData, InboxItem, InkData, ItemStyle, MediaData, MemoData } from "../board/types";
 import { readStyle } from "../board/model/edit";
+import { accessOf } from "./wiki";
+import { savedFor } from "./savedFiles";
 
 export { parseMd, stringifyMd, type Front };
 
 // On disk a board folder holds each original, "<original>.md" (kind, verdict, reason, source,
-// added + free notes) and board.json (layout, memos, comments, frames, edges).
+// added, pins + free notes) and board.json (layout, memos, comments, frames, edges).
 
 type Pos = { x: number; y: number };
 type FileMemoData = { text: string; author: string; look?: "text" | "shape" | "emoji"; color?: "purple" | "yellow" } & ItemStyle;
-type FileBase = { id: string; position: Pos; width?: number; height?: number; parentId?: string };
+type FileBase = { id: string; position: Pos; width?: number; height?: number; parentId?: string; claude?: ClaudeMark };
 export type FileMedia = FileBase & {
   type: "media";
   file: string;
@@ -25,10 +30,11 @@ export type FileMedia = FileBase & {
 export type FileNode =
   | FileMedia
   | (FileBase & { type: "memo"; data: FileMemoData })
-  | (FileBase & { type: "comment"; data: { author: string; text: string } })
+  | (FileBase & { type: "comment"; data: { author: string; text: string; at?: string; replies?: Reply[]; resolved?: true } })
   | (FileBase & { type: "frame"; data: { title: string } })
+  | (FileBase & { type: "page"; data: { page: string } })
   | (FileBase & { type: "ink"; data: { points: number[]; vw: number; vh: number } & Pick<ItemStyle, "ink" | "width"> });
-export type FileEdge = { id: string; source: string; target: string; sourceHandle: string | null; targetHandle: string | null };
+export type FileEdge = { id: string; source: string; target: string; sourceHandle: string | null; targetHandle: string | null; claude?: ClaudeMark };
 export type BoardFile = { version: 1; nodes: FileNode[]; edges: FileEdge[] };
 
 const COMMENT_Z = 1000;
@@ -72,6 +78,17 @@ export function mergeMd(base: string | undefined, ours: string, theirs: string):
     if (v) (front as Record<string, string>)[k] = v;
     else delete front[k];
   }
+  const pins = mergePins(b.front.pins ?? [], o.front.pins ?? [], t.front.pins ?? []);
+  if (!samePins(pins, t.front.pins)) {
+    changed = true;
+    front.pins = pins;
+  }
+  // A page's title is added once and never edited: ours goes in where the disk has none.
+  const title = titleLine(o.front.extra);
+  if (title && !titleLine(b.front.extra) && !titleLine(t.front.extra)) {
+    changed = true;
+    front.extra = [...(t.front.extra ?? []), title];
+  }
   let body = t.body;
   if (o.body !== b.body && o.body !== t.body) {
     changed = true;
@@ -86,6 +103,8 @@ export function mergeMd(base: string | undefined, ours: string, theirs: string):
 export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; md: Map<string, string>; read: Map<string, string> } {
   const md = new Map<string, string>();
   const read = new Map<string, string>();
+  /** The md names a card has changed (the first such card's text is the one kept). */
+  const changedMds = new Set<string>();
   const out: FileNode[] = [];
   // A card whose file is still being copied is not saved, nor is any connector touching it.
   const copying = new Set<string>();
@@ -104,10 +123,14 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
         if (d.frame) f.frame = d.frame;
         out.push(f);
         const name = mdName(d);
-        // Two cards on one original share its md; the first one's values are kept.
-        if (!md.has(name)) {
-          md.set(name, mediaMd(d));
+        // Two cards on one original share its md: the first card that changed it since it was read speaks for it, else the first.
+        const text = mediaMd(d);
+        const changed = d.mdText === undefined || text !== d.mdText;
+        if (!md.has(name) || (changed && !changedMds.has(name))) {
+          md.set(name, text);
           if (d.mdText !== undefined) read.set(name, d.mdText);
+          else read.delete(name);
+          if (changed) changedMds.add(name);
         }
         break;
       }
@@ -125,15 +148,29 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
       }
         break;
       case "comment":
-        out.push({ ...base, type: "comment", data: { author: n.data.author, text: n.data.text } });
+        out.push({
+          ...base,
+          type: "comment",
+          data: {
+            author: n.data.author,
+            text: n.data.text,
+            ...(n.data.at ? { at: n.data.at } : {}),
+            ...(n.data.replies?.length ? { replies: n.data.replies } : {}),
+            ...(n.data.resolved ? { resolved: true as const } : {}),
+          },
+        });
         break;
       case "frame":
         out.push({ ...base, type: "frame", data: { title: n.data.title } });
+        break;
+      case "page":
+        out.push({ ...base, type: "page", data: { page: n.data.page } });
         break;
       case "ink":
         out.push({ ...base, type: "ink", data: { points: n.data.points, vw: n.data.vw, vh: n.data.vh, ...readStyle(n.data, ["ink", "width"]) } });
         break;
     }
+    if (n.data.claude) out[out.length - 1].claude = n.data.claude;
   }
   const fileEdges: FileEdge[] = edges
     .filter((e) => !copying.has(e.source) && !copying.has(e.target))
@@ -143,6 +180,7 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
       target: e.target,
       sourceHandle: e.sourceHandle ?? null,
       targetHandle: e.targetHandle ?? null,
+      ...(e.data?.claude ? { claude: e.data.claude as ClaudeMark } : {}),
     }));
   return { board: { version: 1, nodes: out, edges: fileEdges }, md, read };
 }
@@ -151,7 +189,7 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
  * A card's md: the text it was read from while the app has not changed any md value (so hand
  * formatting survives), else the canonical form with the read file's unknown lines kept.
  */
-function mediaMd(d: MediaData): string {
+export function mediaMd(d: MediaData): string {
   const read = d.mdText === undefined ? undefined : parseMd(d.mdText);
   const note = d.note ?? "";
   if (read && d.mdText !== undefined) {
@@ -162,10 +200,11 @@ function mediaMd(d: MediaData): string {
       (f.reason ?? "") === (d.reason ?? "") &&
       (f.source ?? "") === (d.source ?? "") &&
       (f.added ?? "") === (d.added ?? "") &&
+      samePins(f.pins, d.pins) &&
       read.body === note;
     if (same) return d.mdText;
   }
-  const front: Front = { kind: d.kind, verdict: d.verdict ?? undefined, reason: d.reason, source: d.source, added: d.added };
+  const front: Front = { kind: d.kind, verdict: d.verdict ?? undefined, reason: d.reason, source: d.source, added: d.added, pins: d.pins ?? [] };
   const extra = read?.front.extra;
   if (extra) {
     front.extra = extra;
@@ -178,13 +217,17 @@ function mediaMd(d: MediaData): string {
 // ---------- load ----------
 
 /** `sizes`: file name to bytes, from the folder listing. */
-type LoadInput = { board: unknown; md: Map<string, string>; files: Set<string>; sizes?: Map<string, number>; thumbs?: Set<string>; fileUrl: (name: string) => string };
+type LoadInput = { board: unknown; md: Map<string, string>; files: Set<string>; sizes?: Map<string, number>; thumbs?: Set<string>; saved?: Set<string>; fileUrl: (name: string) => string };
 type Loaded = { nodes: BoardNode[]; edges: Edge[]; inbox: InboxItem[]; known: Map<string, string>; broken: boolean };
 
-export function fromFiles({ board, md, files, sizes = new Map(), thumbs = new Set(), fileUrl }: LoadInput): Loaded {
+export function fromFiles({ board, md, files, sizes = new Map(), thumbs = new Set(), saved = new Set(), fileUrl }: LoadInput): Loaded {
   const known = new Map(md);
   const parsed = readBoard(board);
-  const card = (file: string, thumb?: string) => mediaData(file, md, files, sizes, fileUrl, thumb, thumbs);
+  const card = (file: string, thumb?: string) => {
+    const d = mediaData(file, md, files, sizes, fileUrl, thumb, thumbs);
+    const kept = d.kind === "Link" ? savedFor(saved, file) : undefined;
+    return kept ? { ...d, saved: kept } : d;
+  };
   if (parsed === "broken") {
     return { nodes: gridBoard(files, card), edges: [], inbox: [], known, broken: true };
   }
@@ -194,6 +237,8 @@ export function fromFiles({ board, md, files, sizes = new Map(), thumbs = new Se
   for (const raw of parsed.nodes) {
     const n = readNode(raw, card);
     if (n && !seen.has(n.id)) {
+      const mark = readMark((raw as Record<string, unknown>).claude);
+      if (mark) n.data.claude = mark;
       seen.add(n.id);
       nodes.push(n);
     }
@@ -214,6 +259,14 @@ export function fromFiles({ board, md, files, sizes = new Map(), thumbs = new Se
     edges.push(e);
   }
 
+  const used = usedFiles(nodes);
+  const inbox = looseInbox(files, fileUrl, thumbs).filter((i) => !used.has(i.file));
+
+  return { nodes, edges, inbox, known, broken: false };
+}
+
+/** The files the cards stand on: original, md and a link's picture. */
+export function usedFiles(nodes: BoardNode[]): Set<string> {
   const used = new Set<string>();
   for (const n of nodes) {
     if (n.type !== "media") continue;
@@ -221,11 +274,17 @@ export function fromFiles({ board, md, files, sizes = new Map(), thumbs = new Se
     used.add(mdName(n.data));
     if (n.data.thumb) used.add(n.data.thumb);
   }
-  const inbox = looseFiles(files)
-    .filter((f) => !used.has(f))
-    .map((f) => inboxItem(f, fileUrl));
+  return used;
+}
 
-  return { nodes, edges, inbox, known, broken: false };
+/** An Inbox item for every loose file of a folder, those a card uses too: the screen leaves out what its cards use now. */
+export const looseInbox = (files: Set<string>, fileUrl: (f: string) => string, thumbs: Set<string> = new Set()): InboxItem[] => looseFiles(files).map((f) => inboxItem(f, fileUrl, thumbs));
+
+/** The loose files no card uses: what the Inbox shows. The same array when every file is free. */
+export function unusedItems(items: InboxItem[], nodes: BoardNode[]): InboxItem[] {
+  const used = usedFiles(nodes);
+  const left = items.filter((i) => !used.has(i.file));
+  return left.length === items.length ? items : left;
 }
 
 /** Parsed board.json, an empty board when there is none, or "broken". */
@@ -277,12 +336,19 @@ function readNode(raw: unknown, card: Card): BoardNode | null {
     }
     case "comment": {
       const d: CommentData = { author: str(data.author), text: str(data.text) };
+      if (isTime(data.at)) d.at = data.at;
+      const replies = readReplies(data.replies);
+      if (replies.length > 0) d.replies = replies;
+      if (data.resolved === true) d.resolved = true;
       return { ...base, type: "comment", data: d };
     }
     case "frame": {
       const d: FrameData = { title: str(data.title) };
       return { ...base, type: "frame", data: d };
     }
+    case "page":
+      if (typeof data.page !== "string" || accessOf(data.page) === "hidden") return null;
+      return { ...base, type: "page", data: { page: data.page } };
     case "ink": {
       const pts = Array.isArray(data.points) ? data.points.filter(isNum) : [];
       if (pts.length < 4 || pts.length % 2 !== 0 || !isNum(data.vw) || !isNum(data.vh)) return null;
@@ -292,6 +358,37 @@ function readNode(raw: unknown, card: Card): BoardNode | null {
     default:
       return null;
   }
+}
+
+/**
+ * Video, PSD and AI originals cannot be shown by <img>: their card shows the Quick Look preview if
+ * there is one. A file with an image extension (demo seed) is its own preview.
+ */
+export const showsPreview = ({ kind, file }: Pick<MediaData, "kind" | "file">): boolean => !file.endsWith(".md") && kind !== "Image" && kindOf(file) !== "Image";
+
+/**
+ * A card with its md's text on disk taken in. `base`: the text the app last read or wrote for it. A
+ * value the app changed since stays (and is still to be saved); everything else follows the disk.
+ */
+export function takeMd(d: MediaData, base: string | undefined, disk: string): MediaData {
+  const { front, body } = parseMd(mergeMd(base, mediaMd(d), disk) ?? disk);
+  const kind = parseMd(disk).front.kind;
+  const { reason: _r, source: _s, added: _a, note: _n, pins: _p, ...rest } = d;
+  const out: MediaData = { ...rest, verdict: front.verdict ?? null, mdText: disk };
+  // The app never edits kind, and a link is one by its file name.
+  if (kind && kind !== "Link" && !d.file.endsWith(".md")) out.kind = kind;
+  return Object.assign(out, frontValues(front, body));
+}
+
+/** Card values that an md may leave out; only those it has. */
+export function frontValues(front: Front, body: string): Partial<MediaData> {
+  return {
+    ...(front.reason && { reason: front.reason }),
+    ...(front.source && { source: front.source }),
+    ...(front.added && { added: front.added }),
+    ...(front.pins?.length && { pins: front.pins }),
+    ...(body !== "" && { note: body }),
+  };
 }
 
 /** Card values for `file` from its md and the folder listing. */
@@ -310,36 +407,32 @@ function mediaData(
   // Link iff the file is an md, whatever the frontmatter says, so md names stay apart from originals.
   const kind = isLink ? "Link" : front.kind && front.kind !== "Link" ? front.kind : guessKind(file);
   const shown = isLink ? thumb : file;
-  // Video, PSD and AI originals cannot be shown by <img>: use the Quick Look preview if there is one.
-  // A file with an image extension (demo seed) is its own preview.
-  const preview = !isLink && kind !== "Image" && kindOf(file) !== "Image";
+  const preview = showsPreview({ kind, file });
   const previewName = `${file}.png`;
   const d: MediaData = {
     kind,
     name: isLink ? file.slice(0, -3) : file,
     file,
-    src: preview ? (thumbs.has(previewName) ? fileUrl(`.thumbs/${previewName}`) : "") : shown && files.has(shown) ? fileUrl(shown) : "",
-    tw: GRID_TW,
-    ar: DEFAULT_AR,
+    // A link whose page has been pictured shows that picture (.thumbs/<md name>.png).
+    src: preview || (isLink && thumbs.has(previewName)) ? (thumbs.has(previewName) ? fileUrl(`.thumbs/${previewName}`) : "") : shown && files.has(shown) ? fileUrl(shown) : "",
+    ...(kind === "Audio" ? { tw: AUDIO_TW, ar: AUDIO_AR } : { tw: GRID_TW, ar: DEFAULT_AR }),
     verdict: front.verdict ?? null,
   };
   if (thumb) d.thumb = thumb;
-  if (front.reason) d.reason = front.reason;
-  if (front.source) d.source = front.source;
-  if (front.added) d.added = front.added;
-  if (body !== "") d.note = body;
+  Object.assign(d, frontValues(front, body));
   if (text !== undefined) d.mdText = text;
   if (!files.has(file)) d.missing = true;
   // A link's md is not the reference, so it gets no file size.
   const bytes = isLink ? undefined : sizes.get(file);
   if (bytes) d.bytes = bytes;
-  if (!isLink && kind === "Video" && kindOf(file) === "Video") d.play = fileUrl(file);
+  if (!isLink && (kind === "Video" || kind === "Audio") && kindOf(file) === kind) d.play = fileUrl(file);
   return d;
 }
 
 function readEdge(raw: unknown): Edge | null {
   if (!isObj(raw)) return null;
   const { id, source, target } = raw;
+  const claude = readMark(raw.claude);
   if (typeof id !== "string" || typeof source !== "string" || typeof target !== "string" || source === target) return null;
   return {
     id,
@@ -348,6 +441,7 @@ function readEdge(raw: unknown): Edge | null {
     sourceHandle: typeof raw.sourceHandle === "string" ? raw.sourceHandle : null,
     targetHandle: typeof raw.targetHandle === "string" ? raw.targetHandle : null,
     type: "elbow",
+    ...(claude ? { data: { claude } } : {}),
   };
 }
 
@@ -397,12 +491,22 @@ function looseFiles(files: Set<string>): string[] {
     .sort();
 }
 
-function inboxItem(file: string, fileUrl: (f: string) => string): InboxItem {
+/**
+ * What an <img> may show for an original: a picture itself, anything else its Quick Look preview, or null.
+ * Never a video itself: WebKit plays one in an <img>, in a loop, and reads the whole file again as it goes.
+ */
+export function pictureOf(file: string, thumbs: Set<string>): string | null {
+  if (kindOf(file) === "Image") return file;
+  return thumbs.has(`${file}.png`) ? `.thumbs/${file}.png` : null;
+}
+
+function inboxItem(file: string, fileUrl: (f: string) => string, thumbs: Set<string>): InboxItem {
   const isLink = file.endsWith(".md");
+  const picture = isLink ? null : pictureOf(file, thumbs);
   return {
     file,
     name: isLink ? file.slice(0, -3) : file,
-    src: isLink ? "" : fileUrl(file),
+    src: picture ? fileUrl(picture) : "",
     tw: INBOX_TW,
     ar: INBOX_AR,
     from: "board",
@@ -421,9 +525,18 @@ function isPlainName(v: unknown): v is string {
   return typeof v === "string" && v !== "" && v !== "." && v !== ".." && !v.includes("/") && !v.includes("\\");
 }
 
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
+const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+/** The replies that can be read, each id once. */
+function readReplies(v: unknown): Reply[] {
+  const out: Reply[] = [];
+  for (const r of Array.isArray(v) ? (v as unknown[]) : []) {
+    if (!isObj(r) || typeof r.id !== "string" || r.id === "" || typeof r.author !== "string" || typeof r.text !== "string" || !isTime(r.at)) continue;
+    if (!out.some((x) => x.id === r.id)) out.push({ id: r.id, author: r.author, text: r.text, at: r.at });
+  }
+  return out;
 }
+
 function isNum(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }

@@ -1,17 +1,19 @@
-import { chromePadding } from "./chromePadding";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useReactFlow, useViewport } from "@xyflow/react";
+import { chromePadding } from "./chromePadding";
+import { motion } from "./dom";
 import { Icon } from "./icons";
 import { PopMenu } from "./PopMenu";
 import { formatZoom, isTypingTarget, ZOOM_MAX, ZOOM_MIN } from "./uiState";
 
-export function ZoomChip() {
+/** `off`: something covers the board (the graph), so its zoom keys are not the board's to take. */
+export function ZoomChip({ off = false }: { off?: boolean }) {
   const { zoom } = useViewport();
   const { zoomTo, fitView, getNodes, getNodesBounds, getViewport, setViewport } = useReactFlow();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const close = useCallback(() => setAnchor(null), []);
   // No zoom animation under reduced motion.
-  const d = { duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220 };
+  const d = { duration: motion(220) };
   // Presses during the zoom animation build on where the last press was going, so fast presses all count.
   const aim = useRef({ zoom: 1, at: 0 });
   const step = (factor: number) => {
@@ -47,10 +49,12 @@ export function ZoomChip() {
   };
   const actRef = useRef(act);
   actRef.current = act;
+  const offRef = useRef(off);
+  offRef.current = off;
   // The same keys as Figma and FigJam: ⌘= / ⌘− / ⌘0, ⇧1 to fit.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      if (e.defaultPrevented || offRef.current || isTypingTarget(e.target)) return;
       const cmd = e.metaKey || e.ctrlKey;
       const a = actRef.current;
       let run: (() => void) | null = null;

@@ -75,11 +75,6 @@ export function createSaver(
   };
 }
 
-/** `save` that does nothing while `frozen.current` is set (the board's folder is being renamed or removed). */
-export function skipWhenFrozen<A extends unknown[]>(frozen: { current: boolean }, save: (...a: A) => Promise<void>) {
-  return (...a: A): Promise<void> => (frozen.current ? Promise.resolve() : save(...a));
-}
-
 /**
  * Resolves true once `flush` has finished, false if it fails or takes longer than `ms` (the save
  * may still be running then). No flush counts as done.

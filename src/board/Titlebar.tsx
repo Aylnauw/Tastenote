@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -28,13 +28,26 @@ type Props = {
   onRenameBoard: (id: string, raw: string) => Promise<string | null>;
   /** The open board as Markdown, built when Share asks for it. */
   boardMarkdown: () => string;
+  /** Makes a page of the wiki from the board; null while no wiki is open. */
+  onWriteUp: (() => void) | null;
+  historyOpen: boolean;
+  onHistory: () => void;
+  /** The history menu, hung under its button. */
+  historyMenu: (anchor: HTMLButtonElement) => ReactNode;
+  /** The name of the page shown in the board's place, or null. */
+  page: string | null;
+  /** Renames the open page; null for one that is only read. */
+  onRenamePage: (() => void) | null;
+  /** Puts the open page beside the board; null when no page covers it. */
+  onBeside: (() => void) | null;
 };
 
 type Menu = { which: "board" | "share"; anchor: DOMRect } | null;
 
-export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightOpen, onToggleLeft, onToggleRight, canBack, canForward, onBack, onForward, onNewBoard, onOpenBoard, onRenameBoard, boardMarkdown }: Props) {
+export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightOpen, onToggleLeft, onToggleRight, canBack, canForward, onBack, onForward, onNewBoard, onOpenBoard, onRenameBoard, boardMarkdown, onWriteUp, historyOpen, onHistory, historyMenu, page, onRenamePage, onBeside }: Props) {
   const native = isTauri();
   const mcpRef = useRef<HTMLButtonElement>(null);
+  const historyRef = useRef<HTMLButtonElement>(null);
   const [mcpOpen, setMcpOpen] = useState(false);
   const mcpInfo = useMcpInfo();
   const mcpStatus = mcpInfo ? mcpLines(mcpInfo).status : null;
@@ -62,6 +75,7 @@ export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightO
 
   const copy = async (text: string, done: string) => setFlash((await copyText(text)) ? done : "Couldn't copy");
   const shareItems: MenuItem[] = [
+    ...(onWriteUp ? [{ label: "Write up as page…", onSelect: onWriteUp }] : []),
     { label: "Copy as Markdown", onSelect: () => void copy(boardMarkdown(), "Copied as Markdown") },
     { label: "Copy folder path", disabled: !folder, onSelect: () => folder && void copy(folder, "Path copied") },
     "sep",
@@ -96,13 +110,18 @@ export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightO
       <button className="tb" aria-label="Left panel" title="Left panel" aria-pressed={leftOpen} onClick={onToggleLeft}>
         <Icon name="sidebar" />
       </button>
-      <button className={canBack ? "tb" : "tb dim"} aria-label="Back" title="Previous board" disabled={!canBack} onClick={onBack}>
+      <button className={canBack ? "tb" : "tb dim"} aria-label="Back" title="Back" disabled={!canBack} onClick={onBack}>
         <Icon name="back" />
       </button>
-      <button className={canForward ? "tb" : "tb dim"} aria-label="Forward" title="Next board" disabled={!canForward} onClick={onForward}>
+      <button className={canForward ? "tb" : "tb dim"} aria-label="Forward" title="Forward" disabled={!canForward} onClick={onForward}>
         <Icon name="fwd" />
       </button>
-      {renaming ? (
+      {page !== null ? (
+        <div className="page-name" title={onRenamePage ? "Double-click to rename" : undefined} onDoubleClick={onRenamePage ?? undefined}>
+          <Icon name="file" />
+          <span>{page}</span>
+        </div>
+      ) : renaming ? (
         <div className="board-name is-editing">
           <img src="/app-icon-40.png" alt="" />
           <input
@@ -115,7 +134,7 @@ export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightO
             onFocus={(e) => e.currentTarget.select()}
             onChange={() => setRenameError(null)}
             onKeyDown={(e) => {
-              if (isComposingKey({ isComposing: e.nativeEvent.isComposing, keyCode: e.nativeEvent.keyCode })) return;
+              if (isComposingKey(e.nativeEvent)) return;
               e.stopPropagation();
               if (e.key === "Enter") { e.preventDefault(); void submitRename(e.currentTarget); }
               else if (e.key === "Escape") { e.preventDefault(); setRenaming(false); }
@@ -144,11 +163,14 @@ export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightO
           Not saved
         </span>
       )}
-      <button className="tb new" aria-label="New board" title="New board" onClick={onNewBoard}>
-        <Icon name="plus" />
-      </button>
+      {page === null && (
+        <button className="tb new" aria-label="New board" title="New board" onClick={onNewBoard}>
+          <Icon name="plus" />
+        </button>
+      )}
       <div className="tb-right" data-tauri-drag-region>
         {flash && <span className="tb-flash" role="status">{flash}</span>}
+        {page === null && (
         <button
           className="tb lbl"
           title="Share"
@@ -159,6 +181,18 @@ export function Titlebar({ boardName, boards, notSaved = false, leftOpen, rightO
           <Icon name="share" />
           <span>Share</span>
         </button>
+        )}
+        {onBeside && (
+          <button className="tb lbl" title="Show beside the board" onClick={onBeside}>
+            <Icon name="beside" />
+            <span>Beside board</span>
+          </button>
+        )}
+        <button ref={historyRef} className="tb lbl history-btn" title="History" aria-haspopup="dialog" aria-expanded={historyOpen} onClick={onHistory}>
+          <Icon name="clock" />
+          <span>History</span>
+        </button>
+        {historyOpen && historyRef.current && createPortal(historyMenu(historyRef.current), document.body)}
         <button
           ref={mcpRef}
           className="tb lbl mcp"

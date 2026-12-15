@@ -1,10 +1,15 @@
 import type { Node } from "@xyflow/react";
+import type { ClaudeMark } from "../store/changes";
+import type { Pin } from "../store/pins";
 import type { VideoInfo } from "../video/mp4";
 
 export type Verdict = "like" | "dislike" | null;
 
-export type MediaData = {
-  kind: "Video" | "Image" | "PSD" | "AI" | "Link";
+/** Set on items Claude made or changed; saved in board.json next to the item's own data. */
+type Marked = { claude?: ClaudeMark };
+
+export type MediaData = Marked & {
+  kind: "Video" | "Image" | "PSD" | "AI" | "Audio" | "Link";
   /** Display name: the file name (link: md name without ".md"). */
   name: string;
   /** Original's file name in the board folder; a link's is its md. */
@@ -15,6 +20,10 @@ export type MediaData = {
   thumb?: string;
   /** Original not found on load; the card stays. */
   missing?: boolean;
+  /** A link just pasted or dropped, whose page is still to be pictured; never saved. */
+  fetch?: true;
+  /** The names of the files saved of this card's page, newest last; read from the folder, never saved. */
+  saved?: { pdf?: string; md?: string };
   /** md body, kept as read. */
   note?: string;
   /** The md text as read on load; lets an untouched card write it back byte for byte. Never in board.json. */
@@ -28,7 +37,9 @@ export type MediaData = {
   fit?: true;
   /** Pixel size of the original (image, video, PSD/AI when known), never of a preview; never saved. */
   px?: { w: number; h: number };
-  /** URL of the original video file for on-card playback; never saved. */
+  /** A sound file's length in seconds, once its card has read it; never saved. */
+  duration?: number;
+  /** URL of the original video or sound file for on-card playback; never saved. */
   play?: string;
   /** Frame count and fps read from the original; never saved. */
   video?: VideoInfo;
@@ -39,6 +50,8 @@ export type MediaData = {
   verdict: Verdict;
   reason?: string;
   source?: string;
+  /** Steal / Skip pins, from the md; absent when there are none. */
+  pins?: Pin[];
 };
 /** `look`: a sticky note (none), plain text on the canvas, an outlined shape with text, or one large emoji. */
 export type MemoLook = "text" | "shape" | "emoji";
@@ -56,18 +69,23 @@ export type TextSize = "small" | "medium" | "large";
 export const TEXT_SIZES: TextSize[] = ["small", "medium", "large"];
 /** Style fields as stored: defaults are left out. */
 export type ItemStyle = { ink?: Exclude<InkColor, "white">; width?: Exclude<StrokeWidth, "medium">; size?: Exclude<TextSize, "medium"> };
-export type MemoData = { text: string; author: string; look?: MemoLook; color?: Exclude<MemoColor, "blue">; fresh?: true } & ItemStyle;
-export type FrameData = { title: string };
+export type MemoData = { text: string; author: string; look?: MemoLook; color?: Exclude<MemoColor, "blue">; fresh?: true } & ItemStyle & Marked;
+export type FrameData = { title: string } & Marked;
 /** A pen stroke: points as x,y pairs inside a vw×vh box at the node's position; the node's size scales it. */
-export type InkData = { points: number[]; vw: number; vh: number } & Pick<ItemStyle, "ink" | "width">;
-export type CommentData = { author: string; text: string; fresh?: true };
+export type InkData = { points: number[]; vw: number; vh: number } & Pick<ItemStyle, "ink" | "width"> & Marked;
+/** A page of the wiki, by its path there ("wiki/projects/x.md"). Its words are read from the file, never kept here. */
+export type PageData = { page: string } & Marked;
+export type Reply = { id: string; author: string; text: string; at: string };
+/** A thread: its first message and what was said after. `at` is missing on comments from before threads. */
+export type CommentData = { author: string; text: string; at?: string; replies?: Reply[]; resolved?: true; fresh?: true } & Marked;
 
 export type BoardNode =
   | Node<MediaData, "media">
   | Node<MemoData, "memo">
   | Node<FrameData, "frame">
   | Node<CommentData, "comment">
-  | Node<InkData, "ink">;
+  | Node<InkData, "ink">
+  | Node<PageData, "page">;
 
 export type BoardRef = { id: string; name: string; thumb: string | null };
 /**

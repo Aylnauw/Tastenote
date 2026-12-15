@@ -1,13 +1,13 @@
 import type { Edge, Node } from "@xyflow/react";
 import { nodeRow } from "./layers";
-import { needsReason, sharedVerdict } from "./model/verdict";
 import type { BoardNode, MediaData } from "./types";
 import { kindOf } from "../ingest/rules";
+import { pageName } from "../store/wiki";
 import { fpsText, lengthText } from "../video/playback";
 
-export function boardSummary(nodes: BoardNode[]): { cards: number; withoutReason: number } {
+export function boardSummary(nodes: BoardNode[]): { cards: number; pins: number } {
   const media = nodes.filter((n): n is Node<MediaData, "media"> => n.type === "media");
-  return { cards: media.length, withoutReason: nodes.filter(needsReason).length };
+  return { cards: media.length, pins: media.reduce((sum, n) => sum + (n.data.copying ? 0 : (n.data.pins?.length ?? 0)), 0) };
 }
 
 /** "56 KB" (whole KB) or "1.2 MB" (one decimal); 1 KB = 1000 bytes, as Finder shows sizes. */
@@ -21,7 +21,7 @@ export function formatBytes(bytes: number): string {
  * its loaded size is the source's. Video, PSD and AI cards show a Quick Look preview instead.
  */
 export function showsOriginal(d: Pick<MediaData, "kind" | "file">): boolean {
-  return !(d.kind === "Video" || d.kind === "PSD" || d.kind === "AI") || kindOf(d.file) === "Image";
+  return !(d.kind === "Video" || d.kind === "PSD" || d.kind === "AI" || d.kind === "Audio") || kindOf(d.file) === "Image";
 }
 
 const pixels = (d: MediaData) => (d.px && d.kind !== "Link" ? `${d.px.w}×${d.px.h}` : null);
@@ -31,6 +31,7 @@ export function mediaFacts(d: MediaData): [string, string][] {
   const out: [string, string][] = [];
   const px = pixels(d);
   if (px) out.push(["Size", px]);
+  if (d.kind === "Audio" && d.duration) out.push(["Length", lengthText(d.duration)]);
   if (d.kind === "Video" && d.video) out.push(["Length", lengthText(d.video.duration)], ["fps", fpsText(d.video)]);
   if (d.bytes) out.push(["File", formatBytes(d.bytes)]);
   if (d.added) out.push(["Added", d.added]);
@@ -65,14 +66,15 @@ export type InspectorView =
   | { kind: "card"; node: Node<MediaData> }
   /** `node` is set for items whose style can be changed (memo, text, shape, pen stroke). */
   | { kind: "item"; label: string; type: string; node?: BoardNode }
-  | { kind: "many"; ids: string[]; verdict: "like" | "dislike" | "mixed" | null; noCards?: true }
-  | { kind: "summary"; cards: number; withoutReason: number };
+  | { kind: "many"; ids: string[] }
+  | { kind: "summary"; cards: number; pins: number };
 
 export function inspectorView(nodes: BoardNode[], edges: Edge[], selectedIds: string[]): InspectorView {
   if (selectedIds.length === 1) {
     const n = nodes.find((x) => x.id === selectedIds[0]);
     if (n?.type === "media") return { kind: "card", node: n };
     if (n?.type === "memo") return { kind: "item", type: n.data.look === "text" ? "Text" : n.data.look === "shape" ? "Shape" : n.data.look === "emoji" ? "Emoji" : "Memo", label: n.data.text, ...(n.data.look === "emoji" ? {} : { node: n }) };
+    if (n?.type === "page") return { kind: "item", type: "Page", label: `${pageName(n.data.page)}.md` };
     if (n?.type === "frame") return { kind: "item", type: "Frame", label: n.data.title };
     if (n?.type === "ink") return { kind: "item", type: "Drawing", label: "Pen stroke", node: n };
     if (n?.type === "comment") return { kind: "item", type: "Comment", label: `${n.data.author}: ${n.data.text}` };
@@ -87,13 +89,8 @@ export function inspectorView(nodes: BoardNode[], edges: Edge[], selectedIds: st
   }
   if (selectedIds.length > 1) {
     const ids = selectedIds.filter((id) => nodes.some((n) => n.id === id));
-    const cards = nodes.filter((n) => ids.includes(n.id) && n.type === "media" && !n.data.copying);
-    if (cards.length > 0) {
-      const marks = new Set(cards.map((n) => (n.type === "media" ? n.data.verdict ?? null : null)));
-      return { kind: "many", ids, verdict: marks.size > 1 ? "mixed" : sharedVerdict(nodes, ids) };
-    }
-    // Shapes, text, memos: still "N selected", without Like/Dislike (those are for cards).
-    if (ids.length > 1) return { kind: "many", ids, verdict: null, noCards: true };
+    // One card with an arrow selected still reads as a selection.
+    if (ids.length > 1 || nodes.some((n) => ids.includes(n.id) && n.type === "media")) return { kind: "many", ids };
   }
   return { kind: "summary", ...boardSummary(nodes) };
 }

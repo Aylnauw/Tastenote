@@ -2,9 +2,14 @@ import { mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { applyVerdict, setReason } from "../src/board/model/verdict";
+import type { BoardNode } from "../src/board/types";
 import { loadBoard, saveBoard, seedDemo } from "../src/store/boards";
 import { nodeFs } from "./nodeFs";
+
+// The app no longer sets verdicts or reasons; a restore or a later version may, and the md must merge them as before.
+const set = (nodes: BoardNode[], ids: string[], data: object): BoardNode[] => nodes.map((n) => (ids.includes(n.id) && n.type === "media" ? { ...n, data: { ...n.data, ...data } } : n));
+const applyVerdict = (nodes: BoardNode[], ids: string[], verdict: "like" | "dislike") => set(nodes, ids, { verdict });
+const setReason = (nodes: BoardNode[], id: string, text: string) => set(nodes, [id], { reason: text.trim() ? text : undefined });
 
 const DEMO = "Motion refs, Dec";
 const FILE = `${DEMO}/APC_0057.jpg.md`;

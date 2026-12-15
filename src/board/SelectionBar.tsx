@@ -5,20 +5,25 @@ import type { Rect } from "./model/rects";
 import { useObstacleFlowRects, useSelectionFlowRect } from "./overlayStore";
 import { Icon, type IconName } from "./icons";
 import { PopMenu, type MenuItem } from "./PopMenu";
-import { MEMO_COLORS, type MemoColor, type Verdict } from "./types";
+import { MEMO_COLORS, type MemoColor } from "./types";
 import { SlideThumb } from "./SlideThumb";
 
 type Props = {
   nodeIds: string[];
-  verdict: Verdict;
-  /** False when nothing selected takes a verdict (memos, frames, comments, strokes): the Like / Dislike pair is left out. */
-  canVerdict: boolean;
-  onVerdict: (v: "like" | "dislike") => void;
   /** The one selected card's source link, if it has one. */
   source?: string;
   onOpenSource: (url: string) => void;
-  /** Pins a comment on the selection. */
-  /** Absent when only comments are selected: a comment is answered in its own thread, not with another pin. */
+  /** Opens Save media; set when the one selected card is a web page. */
+  onSaveMedia?: () => void;
+  /** Opens or closes the reading panel; set when the one selected card is a video or a sound. */
+  onTranscript?: () => void;
+  transcriptOpen?: boolean;
+  /** Finds what looks like the card; set when the one selected card has a picture. */
+  onSimilar?: () => void;
+  similarOpen?: boolean;
+  /** Picks up the pin tool; set when one card is selected. */
+  onPin?: () => void;
+  /** Pins a comment on the selection. Absent when only comments are selected: a comment is answered in its own thread, not with another pin. */
   onComment?: () => void;
   /** Items of the More menu. */
   moreItems: MenuItem[];
@@ -27,8 +32,8 @@ type Props = {
   onMemoColor: (c: MemoColor) => void;
 };
 
-const Btn = ({ icon, label, on = false, onClick, disabled = false }: { icon: IconName; label: string; on?: boolean; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; disabled?: boolean }) => (
-  <button type="button" className={on ? "on" : undefined} aria-label={label} aria-pressed={on || undefined} title={label} disabled={disabled || !onClick} onClick={onClick}>
+const Btn = ({ icon, label, onClick }: { icon: IconName; label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) => (
+  <button type="button" aria-label={label} title={label} onClick={onClick}>
     <Icon name={icon} />
   </button>
 );
@@ -44,7 +49,7 @@ function chromeRects(): Rect[] {
 }
 
 /** One bar for the whole selection, above the group's bounds. */
-export function SelectionBar({ nodeIds, verdict, canVerdict, onVerdict, source, onOpenSource, onComment, moreItems, memoColor, onMemoColor }: Props) {
+export function SelectionBar({ nodeIds, source, onOpenSource, onSaveMedia, onTranscript, transcriptOpen, onSimilar, similarOpen, onPin, onComment, moreItems, memoColor, onMemoColor }: Props) {
   // Near a canvas side the bar lines up with the selection's edge instead of running off-canvas.
   const sel = useSelectionFlowRect();
   const align = useViewportStore((s) => (sel ? barAlign(toScreen(sel, s.transform), s.width) : "center"));
@@ -72,18 +77,28 @@ export function SelectionBar({ nodeIds, verdict, canVerdict, onVerdict, source, 
             <i />
           </>
         )}
-        {canVerdict && (
-          <>
-            <span className="ctx-seg">
-              <SlideThumb selector="button.on" tone={verdict ?? undefined} />
-              <Btn icon="like" label="Like" on={verdict === "like"} onClick={() => onVerdict("like")} />
-              <Btn icon="dislike" label="Dislike" on={verdict === "dislike"} onClick={() => onVerdict("dislike")} />
-            </span>
-            <i />
-          </>
+        {onTranscript && (
+          <button type="button" className={transcriptOpen ? "pin-btn tx-open" : "pin-btn"} aria-pressed={!!transcriptOpen} title="Transcript" onClick={onTranscript}>
+            <Icon name="lines" />
+            Transcript
+          </button>
         )}
+        {onSimilar && (
+          <button type="button" className={similarOpen ? "pin-btn tx-open" : "pin-btn"} aria-pressed={!!similarOpen} title="Find pictures that look like this" onClick={onSimilar}>
+            <Icon name="similar" />
+            Similar
+          </button>
+        )}
+        {onPin && (
+          <button type="button" className="pin-btn" title="Pin (I)" onClick={onPin}>
+            <Icon name="pin" />
+            Pin
+          </button>
+        )}
+        {onPin && <i />}
         {/* Only a card with a source link gets the button; a dead, greyed control says nothing. */}
         {source && <Btn icon="link" label={`Open ${source}`} onClick={() => onOpenSource(source)} />}
+        {onSaveMedia && <Btn icon="down" label="Save media" onClick={onSaveMedia} />}
         {onComment && <Btn icon="comment" label="Comment" onClick={onComment} />}
         <Btn icon="more" label="More" onClick={(e) => setMore(e.currentTarget.getBoundingClientRect())} />
       </div>

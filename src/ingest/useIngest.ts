@@ -28,7 +28,7 @@ const NOTICE_MS = 5000;
 const PREVIEWED = new Set(["Video", "PSD", "AI"]);
 
 /** Focus in a text field: Cmd+V belongs to it. */
-const typing = (el: Element | null) => !!el?.closest("input, textarea, [contenteditable]:not([contenteditable='false'])");
+const typing = (el: Element | null) => !!el?.closest("input, textarea, [contenteditable]:not([contenteditable='false']), .wp, .pvd");
 
 /** Copies what is read now, since a DataTransfer is emptied once its event returns. */
 const snapshot = (dt: DataTransfer | null): DataLike => {

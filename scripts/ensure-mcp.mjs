@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-if (!existsSync(join(root, "mcp", "dist", "tastenote-mcp.js"))) {
-  console.log("mcp/dist/tastenote-mcp.js is missing: building it (npm run build:mcp)");
+if ([...["tastenote-mcp.js", "tastenote-frame", "tastenote-speech", "tastenote-look"].map((f) => join("mcp", "dist", f)), join("src-tauri", "helper", "out", "tastenote-speech-get")].some((f) => !existsSync(join(root, f)))) {
+  console.log("mcp/dist is missing the server or its picture helper: building them (npm run build:mcp)");
   execSync("npm run build:mcp", { cwd: root, stdio: "inherit" });
 }

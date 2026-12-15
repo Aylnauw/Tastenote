@@ -21,7 +21,9 @@ kbd { font: inherit; }
 .mcp .dot { width: 6px; height: 6px; border-radius: 50%; }
 .mcp[aria-expanded="true"] { background: var(--chip); border-radius: 6px; }
 
-.body { flex: 1; display: flex; min-height: 0; }
+.body { flex: 1; display: flex; min-height: 0; position: relative; }
+/* Behind an open page: still laid out, drawn under it. */
+.canvas[inert] { opacity: 0; pointer-events: none; }
 aside.left { width: var(--left-w, 248px); flex: none; padding: 12px 10px; display: flex; flex-direction: column; gap: 18px; overflow: hidden; position: relative; z-index: 2; }
 .nav-actions { display: flex; flex-direction: column; gap: 2px; }
 .nav-btn { height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
@@ -36,7 +38,7 @@ aside.left { width: var(--left-w, 248px); flex: none; padding: 12px 10px; displa
 .row-more .ic { stroke-width: 3; }
 
 .canvas { flex: 1; position: relative; overflow: hidden; min-width: 0; }
-/* Focus parks on the canvas after the reason queue ends; no ring around the whole board. */
+/* Focus parks on the canvas after a dialog or menu ends; no ring around the whole board. */
 .canvas:focus { outline: none; }
 .frame-label { position: absolute; white-space: nowrap; }
 .card-body { position: relative; }
@@ -52,7 +54,6 @@ aside.left { width: var(--left-w, 248px); flex: none; padding: 12px 10px; displa
 .fno .pause { width: 7px; height: 9px; border-left: 2.5px solid currentColor; border-right: 2.5px solid currentColor; }
 .linkchip { position: absolute; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .linkchip .ic { width: 13px; height: 13px; }
-.mark { position: absolute; display: grid; place-items: center; z-index: 3; }
 .pending { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .pending .ic { width: 14px; height: 14px; }
 .memo p { margin: 0; }
@@ -71,9 +72,6 @@ aside.right { width: var(--right-w, 288px); flex: none; padding: 16px; display: 
 .insp-thumb { height: 150px; overflow: hidden; }
 .insp-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
 .insp-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.v { height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.v .ic { width: 15px; height: 15px; }
 .insp-label { margin-top: 4px; }
 .src { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
 .src .ic { width: 14px; height: 14px; }
@@ -88,7 +86,7 @@ aside.right { width: var(--right-w, 288px); flex: none; padding: 16px; display: 
    D′ · Whiteboard. Follows the Claude whiteboard surface (user decision, 2026-12-08).
    Values sampled from the whiteboard captures and recordings in Styleframs, Reference Pictures/. */
 :root {
-  --canvas: #1A1A1A; --chrome: #1A1A1A; --side: #1D1D1D; --grid: #232323;
+  --canvas: #1A1A1A; --chrome: #1A1A1A; --side: #1D1D1D; --grid: #484848;
   --panel: #1F1F1F; --panel-edge: #2E2E2E; --menu: #303030; --menu-edge: #3C3C3C; --sep: #3A3A3A;
   --field: #262626; --chip: #383838;
   --fg: #ECECEC; --fg-2: #A8A8A8; --fg-3: #8C8C8C;
@@ -145,11 +143,6 @@ aside.left { background: var(--side); border-right: 1px solid #262626; padding: 
 .scrub-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fg); }
 /* The bottom connection dot moves below the timeline; the handle (edge anchor) stays put. */
 .card.has-scrub .react-flow__handle-bottom.hdl { --dy: 31px; }
-.mark { top: 8px; left: 8px; width: 26px; height: 26px; border-radius: 7px; background: rgba(24,24,24,.82); color: var(--fg); }
-.mark .ic { width: 14px; height: 14px; }
-.mark-like .ic { fill: var(--fg); stroke: none; }
-.mark-dislike { background: rgba(58,40,38,.9); }
-.mark-dislike .ic { color: var(--red); stroke-width: 2.2; }
 
 /* Link card: an embed with a footer, like the whiteboard link preview. */
 .card-link .card-body { background: var(--field); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--panel-edge); }
@@ -158,6 +151,14 @@ aside.left { background: var(--side); border-right: 1px solid #262626; padding: 
 .card-link .cap-name { color: var(--fg); font-size: 13px; }
 .card-link .cap-meta { display: block; font-size: 12px; color: var(--fg-3); }
 .linkchip { display: none; }
+/* A page card (M12, look A): the page's picture, its title on two lines, then the site and what is saved. */
+.card-link .cap.is-page { box-sizing: border-box; gap: 4px; padding: 9px 12px 10px; }
+.card-link .cap.is-page .cap-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; font-weight: 500; line-height: 1.4; }
+.cap-site { display: flex; align-items: center; gap: 6px; font-size: 11.75px; color: var(--fg-3); }
+.cap-site > span { min-width: 0; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap-site button { font: inherit; font-size: 11px; line-height: 15px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--row-sel); color: var(--fg); cursor: pointer; }
+.cap-site button:hover { background: #454545; }
+.cap-site button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
 /* Selection: blue outline, square corner handles, four purple connection dots (Handles). */
 .card.is-selected .thumb { outline: 1.5px solid var(--sel); }
@@ -204,8 +205,8 @@ aside.left { background: var(--side); border-right: 1px solid #262626; padding: 
 .memo-edit { overflow: hidden; overflow-wrap: anywhere; flex: 1; min-height: 0; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; font-size: 16px; line-height: 1.3; }
 .memo-author { margin-top: auto; font-size: 12px; color: rgba(0,0,0,.62); } /* 4.5:1 or better on all three sticky colors */
 .card { position: relative; }
-.canvas > .card.is-pending { z-index: 4; transition: opacity .14s cubic-bezier(.2, 0, 0, 1); }
-.canvas > .card.is-pending.is-aside { opacity: 0; visibility: hidden; transition: opacity .12s cubic-bezier(.4, 0, 1, 1), visibility 0s .12s; }
+.canvas .card.is-pending { z-index: 4; transition: opacity .14s cubic-bezier(.2, 0, 0, 1); }
+.canvas .card.is-pending.is-aside { opacity: 0; visibility: hidden; transition: opacity .12s cubic-bezier(.4, 0, 1, 1), visibility 0s .12s; }
 .card.is-pending .card-body { display: block; }
 /* Inbox: drag the thumbnail out onto the canvas; with no picture, the kind icon over one line of the name. */
 .inbox-grab { cursor: grab; touch-action: none; }
@@ -299,15 +300,8 @@ aside.right { background: var(--side); border-left: 1px solid #262626; padding: 
 /* The box takes the file's ratio, at most 220px tall, centred, with no fill behind it (user, M2: no black bars; tokens.md). */
 .insp-thumb { max-height: 220px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .insp-thumb img { max-width: 100%; max-height: 220px; width: auto; height: auto; object-fit: contain; border-radius: 8px; display: block; }
-.v.v-dislike.is-on { background: var(--red-bg); color: var(--red); }
 .insp-name { font-size: 13.5px; font-weight: 500; }
-.verdict { background: var(--field); padding: 3px; border-radius: 10px; gap: 3px; }
-.v { height: 30px; border-radius: 8px; font-size: 12.5px; color: var(--fg-2); }
-.v.is-on { background: var(--blue-bg); color: var(--blue); }
-.v.is-on .ic { fill: currentColor; }
 .insp-label { font-size: 11px; color: var(--fg-3); }
-.reason { display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font: inherit; color: var(--fg); white-space: pre-wrap; font-size: 12.5px; line-height: 1.45; background: var(--field); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 10px 12px; }
-.reason::placeholder { color: var(--fg-3); opacity: 1; }
 .src { font-size: 11.75px; color: var(--blue); }
 .facts { border-top: 1px solid #2A2A2A; padding-top: 10px; font-size: 11.75px; }
 .facts dt { color: var(--fg-3); }
@@ -377,24 +371,7 @@ aside.right { background: var(--side); border-left: 1px solid #262626; padding: 
 .dialog-btn.danger { color: var(--red); background: var(--red-bg); }
 .dialog-btn.danger:hover:not(:disabled) { background: var(--red-bg); filter: brightness(1.2); }
 
-/* Without a reason (M6): the summary count is a button; the queue panel reuses the Inspector pieces. */
-.facts-btn { padding: 0; font-size: inherit; color: var(--blue); text-align: left; cursor: pointer; border-radius: 4px; }
-.facts-btn:hover { text-decoration: underline; }
-.queue-head { display: flex; justify-content: space-between; align-items: baseline; }
-.queue-count { color: var(--fg-2); font-variant-numeric: tabular-nums; }
-.queue-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
-.queue-btn { height: 30px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; color: var(--fg-2); background: var(--field); }
-.queue-btn:hover { background: var(--row-hover); color: var(--fg); }
-.queue-empty { white-space: normal; color: var(--fg-2); }
-.facts-btn:focus-visible, .queue-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* Fields that fill the column take their ring inside, so it does not overshoot the content edge. */
-.reason:focus-visible, .queue-btn:focus-visible, .sum-btn:focus-visible { outline-offset: -2px; }
-.insp-hint { font-size: 11px; color: var(--fg-3); margin-top: -4px; }
-.insp-mixed { font-size: 11px; color: var(--fg-3); }
-.sum-btn { display: flex; align-items: center; width: 100%; height: 30px; padding: 0 8px 0 12px; border-radius: 8px; background: var(--field); color: var(--fg); font-size: 12.5px; cursor: pointer; text-align: left; }
-.sum-btn:hover { background: var(--chip); }
-.sum-btn > span:first-child { flex: 1; }
-.sum-btn .ic { width: 14px; height: 14px; margin-left: 4px; color: var(--fg-3); }
 
 /* MCP popover: hangs under the title-bar button, same panel as the board menu and the confirm dialog. */
 .mcp-pop { position: fixed; z-index: 30; width: 440px; max-width: calc(100vw - 16px); max-height: calc(100vh - 64px); overflow: auto; box-sizing: border-box; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-edge); box-shadow: 0 10px 28px rgba(0,0,0,.4); color: var(--fg); outline: none; }
@@ -406,6 +383,7 @@ aside.right { background: var(--side); border-left: 1px solid #262626; padding: 
 .mcp-status.is-missing { color: var(--red); }
 .mcp-status .dot { width: 7px; height: 7px; border-radius: 50%; background: #3FB76B; }
 .mcp-hint { margin: -6px 0 0; font-size: 12px; line-height: 1.4; color: var(--fg-2); }
+.mcp-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--fg); padding-bottom: 8px; }
 .mcp-block { display: flex; flex-direction: column; gap: 6px; }
 .mcp-block-h { display: flex; align-items: center; justify-content: space-between; }
 .mcp-pop h3 { margin: 0; font-size: 12px; font-weight: 500; color: var(--fg-3); }
@@ -429,10 +407,11 @@ aside.right { background: var(--side); border-left: 1px solid #262626; padding: 
 .body.l-open { --pl: var(--left-w); }
 .body.r-open { --pr: var(--right-w); }
 .body > .canvas { position: absolute; inset: 0; }
-.side { position: absolute; top: 0; bottom: 0; z-index: 7; display: flex; transition: transform .32s cubic-bezier(.22, 1, .36, 1), opacity .24s ease-out; }
+.side { --fg-2: #BDBDBD; --fg-3: #B0B0B0; position: absolute; top: 0; bottom: 0; z-index: 7; display: flex; transition: transform .32s cubic-bezier(.22, 1, .36, 1), opacity .24s ease-out; }
 .side-l { left: 0; }
 .side-r { right: 0; }
-.side::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(29, 29, 29, .62); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); }
+/* brightness() keeps the blur and its color but caps how light a card behind can make the panel, so small text stays above 4.5:1 even over a white picture. */
+.side::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(36, 36, 36, .62); -webkit-backdrop-filter: blur(28px) saturate(1.6) brightness(.45); backdrop-filter: blur(28px) saturate(1.6) brightness(.45); }
 .side > aside.left, .side > aside.right { background: transparent; height: 100%; overflow-y: auto; }
 .side > aside.left { border-right-color: rgba(255, 255, 255, .07); }
 .side > aside.right { border-left-color: rgba(255, 255, 255, .07); }
@@ -543,16 +522,15 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .dialog-scrim { animation: fade-in .16s ease-out; }
 .dialog { animation: pop-in .2s cubic-bezier(.22, 1, .36, 1); }
 /* Rows, buttons and the tree caret answer the pointer. */
-.nav-btn, .ly, .v { transition: background-color .12s ease-out, color .12s ease-out; }
+.nav-btn, .ly { transition: background-color .12s ease-out, color .12s ease-out; }
 .nav-btn { cursor: pointer; }
 .nav-btn:hover, .ly:not(.is-sel):hover { background: var(--row-hover); }
 .ly .tw .ic { transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
-.v:active { transform: scale(.96); }
 .react-flow__edge-path { transition: stroke .12s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .react-flow__node > :first-child, .react-flow__node-ink > .ink, .ly-menu, .mcp-pop, .dialog-scrim, .dialog { animation: none; }
-  .nav-btn, .ly, .v, .ly .tw .ic, .react-flow__edge-path { transition: none; }
-  .v:active { transform: none; }
+  .nav-btn, .ly, .ly .tw .ic, .react-flow__edge-path { transition: none; }
+
 }
 
 /* Narrow window: the open panels leave less room than the toolbar needs. It stays whole, over the
@@ -564,19 +542,15 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 
 /* Sliding highlight (SlideThumb): segmented controls, toolbar tool, emoji pick, memo color.
    The thumb draws the "on" fill; the buttons above it keep only their text color. */
-.verdict, .ctx-seg, .toolbar-wrap .toolbar, .emoji-pick { position: relative; }
+.ctx-seg, .toolbar-wrap .toolbar, .emoji-pick { position: relative; }
 /* .toolbar alone is absolute at left: 50%; inside the wrap it must not take that offset. */
 .toolbar-wrap .toolbar { left: auto; bottom: auto; }
 .slide-thumb { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; opacity: 0; border-radius: 8px; background: var(--blue-bg);
   transition: transform .28s cubic-bezier(.22, 1, .36, 1), width .28s cubic-bezier(.22, 1, .36, 1), height .28s cubic-bezier(.22, 1, .36, 1), background-color .2s ease-out, box-shadow .2s ease-out, opacity .16s ease-out; }
-.slide-thumb[data-tone="dislike"] { background: var(--red-bg); }
-.verdict > .v, .ctx-seg > button, .toolbar > span > .tool, .toolbar > .tool, .emoji-pick > button { position: relative; z-index: 1; }
-.v.is-on, .v.v-dislike.is-on { background: transparent; }
-.v { transition: color .2s ease-out; }
+.ctx-seg > button, .toolbar > span > .tool, .toolbar > .tool, .emoji-pick > button { position: relative; z-index: 1; }
 .ctx-seg { display: inline-flex; align-items: center; gap: 1px; }
 .ctx-seg > .slide-thumb { border-radius: 6px; }
 .ctx .ctx-seg button.on, .ctx .ctx-seg button.on:not(:disabled):hover { background: transparent; }
-.ctx .ctx-seg button[aria-label="Dislike"].on { color: var(--red); }
 .ctx button { transition: background-color .12s ease-out, color .2s ease-out, transform .12s ease-out; }
 .toolbar .tool.is-on, .toolbar .tool.is-on:hover { background: transparent; }
 .emoji-pick button.is-on { background: transparent; box-shadow: none; }
@@ -599,7 +573,7 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .ly-menu button.is-danger:hover, .ly-menu button.is-danger:focus-visible { background: var(--red-bg); }
 .ly-menu button.is-danger kbd { color: var(--red); opacity: .7; }
 
-@media (prefers-reduced-motion: reduce) { .slide-thumb, .memo, .v, .swatches .dot { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .slide-thumb, .memo, .swatches .dot { transition: none; } }
 
 /* Cursors. React Flow puts `grab` on the pane's ::before and on draggable nodes; the board wants
    an arrow in Select (user, 2026-12-10), a hand only with the Hand tool, a crosshair for drawing
@@ -650,8 +624,6 @@ button.fno { cursor: pointer; transition: background-color .12s ease-out; }
 button.fno:not(:disabled):hover { background: rgba(48,48,48,.92); }
 button.fno:disabled { cursor: default; }
 /* The Why field's edge reads against the panel before it is focused (was 1.2:1). */
-.reason { border-color: #3A3A3A; }
-.reason:focus { border-color: var(--fg-3); }
 /* Inbox card: the picture is a button (click or Enter places it); it keeps a visible ring. */
 .inbox-grab:focus-visible { outline: 2px solid var(--blue); outline-offset: 6px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { button.fno { transition: none; } }
@@ -660,7 +632,9 @@ button.fno:disabled { cursor: default; }
 .toast button { color: var(--blue); font-size: 13px; font-weight: 500; padding: 2px 6px; margin: -2px 0; border-radius: 6px; cursor: pointer; }
 .toast button:hover { background: var(--blue-bg); }
 .toast kbd { font-size: 11px; color: var(--fg-3); }
-.ingest-notice { animation: pop-in .16s cubic-bezier(.22, 1, .36, 1); }
+/* Its own keyframes: pop-in would drop the centring while it runs. */
+@keyframes notice-in { from { opacity: 0; transform: translate(-50%, 4px) scale(.96); } to { opacity: 1; transform: translateX(-50%); } }
+.ingest-notice { animation: notice-in .16s cubic-bezier(.22, 1, .36, 1); }
 @media (prefers-reduced-motion: reduce) { .ingest-notice { animation: none; } }
 /* Frame rename field: sits where the label was, same type. */
 .frame-label-edit { font: inherit; font-size: 12.5px; color: var(--fg); background: var(--panel); border: 1px solid var(--blue); border-radius: 5px; padding: 1px 5px; margin: -2px 0 0 -6px; outline: none; cursor: text; }
@@ -705,3 +679,123 @@ main.canvas:focus-visible { outline: none; }
 main[data-tool="select"] .react-flow__node-frame .frame { pointer-events: auto; cursor: grab; }
 /* While a frame is being named it sits above everything, so the name field is never typed into blind behind another frame's cards. */
 .react-flow__node-frame:has(.frame.is-renaming) { z-index: 1500 !important; }
+
+/* Claude's marks (user picked the badge, 2026-12-13): light on what Claude made, dark on what it changed. */
+.by-claude { position: absolute; top: -9px; right: -9px; z-index: 5; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--fg); color: var(--canvas); box-shadow: 0 0 0 2px var(--canvas); }
+.by-claude .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+.by-claude.is-changed { background: var(--chip); color: var(--fg); }
+/* On the corner while selected too; the resize handle under it takes the pointer. */
+.by-claude.is-selected { pointer-events: none; }
+.toast > .ic { width: 15px; height: 15px; stroke-width: 2.2; margin-right: -2px; }
+.cl { border-top: 1px solid #2A2A2A; margin-top: 4px; padding-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+.cl h3, .cl p { margin: 0; }
+.cl h3 { font-weight: 400; }
+.cl-what { font-size: 12.5px; line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+.cl-what .ic { width: 13px; height: 13px; stroke-width: 2.4; margin-right: 6px; vertical-align: -2px; }
+.cl-was { font-size: 11.75px; line-height: 1.45; color: var(--fg-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.cl-was span { color: var(--fg-3); }
+.cl-when { font-size: 11.75px; color: var(--fg-3); }
+.cl-undo { align-self: flex-start; flex: none; height: 28px; padding: 0 12px; margin-top: 4px; border-radius: 8px; background: var(--field); color: var(--fg); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.cl-undo:hover { background: var(--chip); }
+.cl-done { flex: none; font-size: 12.5px; color: var(--fg-3); }
+.cl-undo:focus-visible, .toast button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.cl-list { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.cl-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cl-list li > div { min-width: 0; }
+.cl-list .cl-undo { margin: 0; align-self: center; }
+
+/* History (user picked mockup C, 2026-12-13): a menu under its button, the older version on the canvas behind it. */
+.who { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; background: #E8829F; color: #1A1A1A; }
+.who.is-claude { background: var(--fg); color: var(--canvas); }
+.who.is-claude .ic { width: 12px; height: 12px; stroke-width: 2.6; }
+.who.is-now { background: var(--chip); }
+.hist { --fg-3: #A8A8A8; position: fixed; z-index: 30; width: 340px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; gap: 6px; border-radius: 10px; background: var(--menu); border: 1px solid var(--menu-edge); box-shadow: 0 8px 24px rgba(0,0,0,.35); color: var(--fg); animation: pop-in .16s cubic-bezier(.22, 1, .36, 1); }
+.hist:focus, .hist:focus-visible { outline: none; }
+.hist-list { max-height: min(346px, calc(100vh - 160px)); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.hist-list section { display: flex; flex-direction: column; gap: 2px; }
+.hist-list h3 { margin: 0; padding: 4px 8px; font-size: 11px; font-weight: 400; color: var(--fg-3); }
+.hist-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: start; width: 100%; flex: none; box-sizing: border-box; padding: 7px 8px; border-radius: 8px; text-align: left; font-size: 12.5px; line-height: 1.4; cursor: pointer; }
+.hist-row > span:nth-child(2) { padding-top: 1px; overflow-wrap: anywhere; word-break: keep-all; }
+.hist-row time { padding-top: 2px; font-size: 11.75px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.hist-row:hover { background: rgba(255,255,255,.04); }
+/* The shown version reads like every other "on" control (.tool): grey on the grey menu was 1.1:1. */
+.hist-row.is-on { background: var(--blue-bg); color: var(--blue); font-weight: 500; }
+.hist-row.is-on time { color: var(--blue); font-weight: 400; }
+.hist-do { display: flex; gap: 6px; border-top: 1px solid var(--menu-edge); padding: 8px 2px 2px; }
+.hist-btn { height: 28px; padding: 0 12px; border-radius: 8px; background: var(--field); color: var(--fg); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.hist-btn:hover { background: var(--chip); }
+.hist-btn.is-main { background: var(--blue-bg); color: var(--blue); font-weight: 500; }
+.hist-btn.is-main:hover { filter: brightness(1.2); }
+.hist-btn:disabled { color: var(--fg-3); cursor: default; background: var(--field); filter: none; }
+.hist-row:focus-visible, .hist-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.hist-off { padding: 6px 8px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.hist-off h2 { margin: 0; font-size: 13.5px; font-weight: 500; }
+.hist-off p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg-2); }
+
+.canvas.is-old > .react-flow, .canvas.is-old > .toolbar-wrap, .canvas.is-old > .canvas-notice { visibility: hidden; }
+.canvas.is-old > .react-flow * { visibility: hidden !important; }
+.old-board { position: absolute; inset: 0; z-index: 3; }
+/* Look and select only: nothing in an item takes a click of its own. */
+.old-board .react-flow__node { cursor: default; }
+.old-board .react-flow__node * { pointer-events: none !important; }
+/* Kept in the layout: React Flow measures the handles to draw the arrows. */
+.old-board :is(.h, .react-flow__handle, .react-flow__resize-control, .sel-line) { visibility: hidden; }
+.old-bar { position: absolute; z-index: 6; top: 12px; left: calc(50% + (var(--pl, 0px) - var(--pr, 0px)) / 2 - 180px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-edge); box-shadow: 0 10px 28px rgba(0,0,0,.4); white-space: nowrap; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .hist { animation: none; } }
+
+/* Threads (user picked mockup A, 2026-12-13): one line on the board, the whole thread beside its pin. */
+.pin-box { position: relative; flex: none; }
+.comment .pin.is-claude { background: var(--fg); color: var(--canvas); }
+.comment .pin.is-claude .ic { width: 15px; height: 15px; stroke-width: 2.4; }
+.comment .pin.is-done { background: var(--chip); color: var(--fg-3); }
+.comment .pin.is-done .ic { width: 16px; height: 16px; }
+.unread { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--blue); border: 2px solid var(--canvas); }
+.bubble.is-closed { max-width: 230px; box-sizing: border-box; gap: 0; }
+.bubble.is-closed span { overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+.bubble.is-closed em { font-style: normal; font-size: 11.75px; line-height: 1.35; color: var(--fg-3); }
+.thread-at { position: absolute; top: 0; }
+.react-flow__node:has(.thread) { z-index: 1001 !important; }
+/* The bar of the selected comment would sit on the thread; it is back once the thread closes. */
+.react-flow:has(.thread) .ctx { display: none; }
+.thread { width: 296px; box-sizing: border-box; border-radius: 10px; background: var(--menu); border: 1px solid var(--menu-edge); box-shadow: 0 8px 24px rgba(0,0,0,.35); cursor: auto; white-space: normal; user-select: text; -webkit-user-select: text; }
+.thread-h { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--menu-edge); }
+.thread-h span { flex: 1; font-size: 11px; color: var(--fg-3); }
+.thread-btn { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--fg-2); cursor: pointer; }
+.thread-btn .ic { width: 16px; height: 16px; }
+.thread-btn:hover { background: var(--chip); color: var(--fg); }
+.thread-btn.is-on { background: var(--blue-bg); color: var(--blue); }
+.thread-list { max-height: min(380px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.thread-msg { flex: none; display: flex; flex-direction: column; gap: 3px; }
+.thread-by { display: flex; align-items: center; gap: 7px; }
+.thread-by b { font-size: 12px; font-weight: 500; color: var(--fg-2); }
+.thread-by time { font-size: 11.75px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.thread-msg p { margin: 0; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
+.thread-reply { display: flex; align-items: flex-end; gap: 8px; margin: 0 8px 8px; padding: 5px 5px 5px 12px; border-radius: 9px; background: var(--field); border: 1px solid var(--panel-edge); }
+.thread-reply:focus-within { border-color: var(--blue); }
+.thread-reply textarea, .thread-reply textarea:focus-visible { flex: 1; min-width: 0; max-height: 132px; margin: 0; padding: 3px 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 18px; }
+.thread-reply textarea::placeholder { color: var(--fg-3); }
+.thread-send { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 6px; background: var(--blue-bg); color: var(--blue); cursor: pointer; }
+.thread-send .ic { width: 16px; height: 16px; }
+.thread-send:disabled { background: none; color: var(--fg-3); cursor: default; }
+.thread-btn:focus-visible, .thread-send:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+/* Save frame, on the picture of the selected video (M14). */
+.grab { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; font: 500 11.5px -apple-system, sans-serif; color: var(--fg); background: rgba(31,31,31,.92); white-space: nowrap; cursor: pointer; z-index: 2; }
+.grab:hover { background: rgba(48,48,48,.96); }
+.grab .ic { width: 13px; height: 13px; }
+.grab.is-small { width: 24px; justify-content: center; padding: 0; }
+/* ⌘/: the list of shortcuts, and the way to it at the foot of the left panel. */
+.keys-btn { flex: none; display: flex; align-items: center; justify-content: space-between; height: 30px; margin: auto 0 0; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--fg-3); font-size: 12.5px; text-align: left; }
+.keys-btn:hover { background: var(--row-hover); color: var(--fg); }
+.keys-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.keys-btn kbd { font-size: 12px; }
+.dialog.keys { width: 780px; max-height: calc(100vh - 48px); box-sizing: border-box; overflow-y: auto; padding: 22px 24px 24px; outline: 0; }
+.keys h2 { margin-bottom: 16px; }
+.keys-cols { columns: 3; column-gap: 32px; }
+.keys section { break-inside: avoid; margin-bottom: 18px; }
+.keys h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--fg-3); }
+.keys dl { margin: 0; }
+.keys dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 13px; line-height: 1.35; }
+.keys dd { flex: none; display: flex; gap: 6px; margin: 0; }
+.keys kbd { font-size: 12px; color: var(--fg-2); }
+@media (max-width: 760px) { .keys-cols { columns: 2; } }

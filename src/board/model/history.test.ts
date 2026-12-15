@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeKind, emptyHistory, historyKey, MERGE_MS, record, redo, undo } from "./history";
+import { changeKind, emptyHistory, historyKey, MERGE_MS, record, redo, stepResult, undo } from "./history";
 
 const s = (key: string) => ({ value: key, key, merge: "typing" });
 
@@ -97,5 +97,38 @@ describe("passive changes", () => {
     const r1 = redo(u2.history)!;
     const again = record(r1.history, { value: "card fitted", key: "card fitted", passive: true }, 5000);
     expect(redo(again)!.apply).toBe("liked");
+  });
+});
+
+describe("pin changes", () => {
+  it("never merge, so each is its own undo step", () => {
+    const a = { id: "m", data: { pins: [] as unknown[] } };
+    expect(changeKind([a], [{ ...a, data: { pins: [1] } }])).toBeUndefined();
+  });
+});
+
+describe("stepResult", () => {
+  type N = { id: string; v: number; selected?: boolean };
+  const key = (n: N) => `${n.id}${n.v}`;
+  const ids = (r: { selected: Set<string> }) => [...r.selected];
+
+  it("selects and shows what the step brought back", () => {
+    const r = stepResult<N>([{ id: "a", v: 1, selected: true }], [{ id: "a", v: 1 }, { id: "b", v: 1 }], key);
+    expect(ids(r)).toEqual(["b"]);
+    expect(r.changed?.id).toBe("b");
+    expect(r.gone).toBeUndefined();
+  });
+
+  it("else what it changed", () => {
+    const r = stepResult<N>([{ id: "a", v: 1, selected: true }, { id: "b", v: 1 }], [{ id: "a", v: 1 }, { id: "b", v: 2 }], key);
+    expect(ids(r)).toEqual(["b"]);
+    expect(r.changed?.id).toBe("b");
+  });
+
+  it("else keeps what was selected and still exists, and says what went", () => {
+    const r = stepResult<N>([{ id: "a", v: 1, selected: true }, { id: "b", v: 1, selected: true }], [{ id: "a", v: 1 }], key);
+    expect(ids(r)).toEqual(["a"]);
+    expect(r.changed).toBeUndefined();
+    expect(r.gone?.id).toBe("b");
   });
 });

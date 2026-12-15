@@ -27,8 +27,8 @@ describe("refs", () => {
 
   it("lists boards with counts and a warning for a broken board.json", async () => {
     expect(await listBoards()).toEqual([
-      { name: "A", cards: 3, liked: 1, disliked: 1, withoutReason: 2 },
-      { name: "B", cards: 2, liked: 1, disliked: 0, withoutReason: 1, warning: expect.any(String) },
+      { name: "A", cards: 3, steal: 0, skip: 0 },
+      { name: "B", cards: 2, steal: 0, skip: 0, warning: expect.any(String) },
     ]);
   });
 
@@ -36,18 +36,18 @@ describe("refs", () => {
     const b = await getBoard("A");
     expect(b.warning).toBeUndefined();
     expect(b.frames).toEqual(["Warm"]);
-    expect(b.memos).toEqual([
+    expect(b.memos).toMatchObject([
       { text: "keep grain", frame: "Warm", links: [] },
       { text: "loose idea", frame: null, links: [] },
     ]);
     const sunset = b.cards.find((c) => c.file === "sunset.png")!;
-    expect(Object.keys(sunset)).toEqual(["file", "path", "kind", "verdict", "reason", "source", "added", "note", "frame", "links", "memos", "extra"]);
+    expect(Object.keys(sunset)).toEqual(["file", "path", "kind", "pins", "earlierNote", "source", "added", "note", "frame", "links", "memos", "extra", "id", "x", "y", "w", "h", "frameId"]);
     expect(sunset).toEqual({
       file: "sunset.png",
       path: `${root}/A/sunset.png`,
       kind: "Image",
-      verdict: "like",
-      reason: "Soft light\nand grain",
+      pins: [],
+      earlierNote: "Soft light\nand grain",
       source: "https://example.com/Sunset",
       added: "2026-12-01",
       note: "Orange haze note",
@@ -55,11 +55,12 @@ describe("refs", () => {
       links: ["loop.mp4"],
       memos: [],
       extra: expect.arrayContaining(["tags: [warm]"]),
+      id: "media-1", x: 0, y: 0, w: 200, h: 200, frameId: "frame-1",
     });
     const loop = b.cards.find((c) => c.file === "loop.mp4")!;
-    expect(loop).toMatchObject({ kind: "Video", verdict: "dislike", reason: null, source: null, note: null, frame: null, links: ["sunset.png"], extra: [] });
+    expect(loop).toMatchObject({ kind: "Video", pins: [], earlierNote: null, source: null, note: null, frame: null, links: ["sunset.png"], extra: [] });
     const plain = b.cards.find((c) => c.file === "plain.jpg")!;
-    expect(plain).toMatchObject({ verdict: null, links: [], frame: null });
+    expect(plain).toMatchObject({ pins: [], links: [], frame: null });
   });
 
   it("builds cards from the folder when board.json is broken", async () => {
@@ -67,12 +68,12 @@ describe("refs", () => {
     expect(b.warning).toBeTruthy();
     expect(b.cards.map((c) => c.file)).toEqual(["link.md", "one.png"]);
     expect(b.cards[0]).toMatchObject({ kind: "Link", note: "A saved link" });
-    expect(b.cards[1]).toMatchObject({ verdict: "like", reason: "crisp" });
+    expect(b.cards[1]).toMatchObject({ earlierNote: "crisp" });
   });
 
   it("returns a reference with its raw md", async () => {
     const r = await getReference("A", "sunset.png");
-    expect(r.verdict).toBe("like");
+    expect(r.earlierNote).toBe("Soft light\nand grain");
     expect(r.md).toContain("tags: [warm]");
     expect((await getReference("A", "plain.jpg")).md).toBeNull();
   });
@@ -91,26 +92,24 @@ describe("refs", () => {
     await expect(getReference("A", "board.json")).rejects.toBeInstanceOf(RefsError);
   });
 
-  it("searches case-insensitively over file, reason, note and source", async () => {
+  it("searches case-insensitively over file, earlier note, note and source", async () => {
     expect((await search("SUNSET")).results.map((c) => c.file)).toEqual(["sunset.png"]);
     expect((await search("grain")).results.map((c) => c.file)).toEqual(["sunset.png"]);
     expect((await search("orange haze")).results.map((c) => c.file)).toEqual(["sunset.png"]);
     expect((await search("crisp")).results[0]).toMatchObject({ board: "B", file: "one.png" });
-    expect((await search("", "dislike")).results.map((c) => c.file)).toEqual(["loop.mp4"]);
-    expect((await search("sunset", "dislike")).results).toEqual([]);
+    expect((await search("", "skip")).results).toEqual([]);
   });
 
   it("collects taste across boards or for one", async () => {
     expect(await getTaste()).toEqual({
-      liked: [
-        { board: "A", file: "sunset.png", reason: "Soft light\nand grain" },
-        { board: "B", file: "one.png", reason: "crisp" },
+      pins: [],
+      earlierNotes: [
+        { board: "A", file: "sunset.png", note: "Soft light\nand grain" },
+        { board: "B", file: "one.png", note: "crisp" },
       ],
-      disliked: [],
-      withoutReason: 3,
       warnings: [],
     });
-    expect((await getTaste("B")).liked).toHaveLength(1);
+    expect((await getTaste("B")).earlierNotes).toHaveLength(1);
   });
 
   it("skips one unreadable board with a warning instead of failing", async () => {
@@ -120,7 +119,7 @@ describe("refs", () => {
       expect(boards.find((b) => b.name === "B")).toMatchObject({ cards: 0, warning: expect.any(String) });
       expect(boards.find((b) => b.name === "A")!.cards).toBe(3);
       const taste = await getTaste();
-      expect(taste.liked.map((t) => t.file)).toEqual(["sunset.png"]);
+      expect(taste.earlierNotes.map((t) => t.file)).toEqual(["sunset.png"]);
       expect(taste.warnings).toHaveLength(1);
       const found = await search("grain");
       expect(found.results.map((c) => c.file)).toEqual(["sunset.png"]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeText, fpsText, frameOf, lengthText, scrubFrame, timeOf } from "./playback";
+import { badgeText, fpsText, frameOf, lengthText, sameFrame, scrubFrame, timeOf } from "./playback";
 
 describe("frame math", () => {
   it("frameOf rounds and clamps", () => {
@@ -33,5 +33,12 @@ describe("text", () => {
   it("lengthText", () => {
     expect(lengthText(12.4)).toBe("0:12");
     expect(lengthText(3903)).toBe("1:05:03");
+  });
+});
+
+describe("sameFrame", () => {
+  it("is true within a frame's presentation time, false for its neighbour at 120 fps", () => {
+    expect(sameFrame(2.4, 2.4000001)).toBe(true);
+    expect(sameFrame(0.5, 0.5 + 1 / 120)).toBe(false);
   });
 });

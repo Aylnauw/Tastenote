@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoNodes } from "../demo";
 import { nodeRect } from "./rects";
-import { FIT_INSETS, fitViewport, shiftForLeftPanel } from "./viewport";
+import { FIT_INSETS, fitViewport } from "./viewport";
 
 const all = demoNodes.map((n) => nodeRect(demoNodes, n.id));
 
@@ -38,12 +38,5 @@ describe("fitViewport", () => {
   it("centres in the free area", () => {
     const vp = fitViewport([{ x: 0, y: 0, w: 100, h: 100 }], { w: 800, h: 600 }, { top: 0, right: 0, bottom: 0, left: 0 });
     expect(vp).toEqual({ x: 350, y: 250, zoom: 1 });
-  });
-});
-
-describe("shiftForLeftPanel", () => {
-  it("shifts right on close and left on open", () => {
-    expect(shiftForLeftPanel({ x: 100, y: 0, zoom: 1 }, false).x).toBe(348);
-    expect(shiftForLeftPanel({ x: 100, y: 0, zoom: 1 }, true).x).toBe(-148);
   });
 });

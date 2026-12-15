@@ -3,6 +3,7 @@ import { INK_COLORS, type BoardNode, type InkColor, type ItemStyle, type MediaDa
 import { sortParentsFirst } from "./frames";
 import { newId } from "./ids";
 import { nodeRect } from "./rects";
+import { deselect } from "./selection";
 
 /** Smallest side in px a card may be resized to. */
 export const MIN_SIZE = { media: 48, memo: 96, frame: 80 } as const;
@@ -117,8 +118,11 @@ export function editEnd(fresh: boolean, text: string, look?: string): "remove" |
   return fresh && text.trim() === "" && look !== "shape" ? "remove" : "keep";
 }
 
+/** The user's name on notes and comments. */
+export const USER = "Aylyn";
+
 /** Adds an empty, selected comment whose pin's top-left is `at`. Pinned to `onNodeId` (never a comment) it moves with that node. */
-export function makeComment(at: XYPosition, nodes: BoardNode[], onNodeId: string | null, author = "Aylyn"): BoardNode[] {
+export function makeComment(at: XYPosition, nodes: BoardNode[], onNodeId: string | null, author = USER): BoardNode[] {
   const host = onNodeId ? nodes.find((n) => n.id === onNodeId && n.type !== "comment") : undefined;
   const origin = host ? nodeRect(nodes, host.id) : { x: 0, y: 0 };
   const comment: BoardNode = {
@@ -179,13 +183,13 @@ export function readStyle(raw: Record<string, unknown>, keys: ("ink" | "width" |
 }
 
 /** Items that are only board data (no file behind them) and so can be duplicated in place. */
-export const canDuplicate = (n: BoardNode): boolean => n.type === "memo" || n.type === "ink";
+export const canDuplicate = (n: BoardNode): boolean => n.type === "memo" || n.type === "ink" || n.type === "page";
 
 /** ⌘D: copies of the selected memos, texts, shapes, emoji and pen strokes, placed beside them and selected instead. */
 export function duplicateSelected(nodes: BoardNode[], gap = 24): BoardNode[] {
   const picked = nodes.filter((n) => n.selected && canDuplicate(n));
   if (picked.length === 0) return nodes;
-  const out = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+  const out = deselect(nodes);
   for (const n of picked) {
     // Beside the original, not on top of it (FigJam); past anything already there, so copies never stack.
     const w = n.width ?? n.measured?.width ?? 200;
@@ -200,6 +204,8 @@ export function duplicateSelected(nodes: BoardNode[], gap = 24): BoardNode[] {
     for (let i = 0; i < 50 && hits(x); i++) x += w + gap;
     const copy = { ...n, id: newId(n.type, out), position: { x, y: n.position.y }, selected: true, data: { ...n.data } } as BoardNode;
     if (copy.type === "memo") delete (copy.data as { fresh?: boolean }).fresh;
+    // A copy of Claude's note is the user's own.
+    delete copy.data.claude;
     out.push(copy);
   }
   return out;

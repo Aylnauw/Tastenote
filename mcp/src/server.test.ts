@@ -45,14 +45,14 @@ describe("bundled server", () => {
     expect(a).not.toMatch(/from "(zod|@modelcontextprotocol[^"]*)"/);
   });
 
-  it("lists exactly the five tools, described by TOOLS", async () => {
+  it("lists exactly the twenty-three tools, described by TOOLS", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["get_board", "get_reference", "get_taste", "list_boards", "search_references"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["add_comment", "add_items", "create_board", "create_page", "edit_page", "find_by_look", "get_board", "get_comments", "get_history", "get_page", "get_reference", "get_taste", "get_transcript", "list_boards", "list_pages", "make_transcript", "remove_items", "reply_comment", "save_frame", "search_pages", "search_references", "undo_change", "update_items"]);
     for (const t of tools) expect(t.description).toBe(TOOLS.find((x) => x.name === t.name)!.description);
   });
 
   it("list_boards and get_board return the refs shape", async () => {
-    expect(json(await call("list_boards"))[0]).toMatchObject({ name: "A", cards: 3, liked: 1, disliked: 1, withoutReason: 2 });
+    expect(json(await call("list_boards"))[0]).toMatchObject({ name: "A", cards: 3, steal: 0, skip: 0 });
     const b = json(await call("get_board", { board: "A" }));
     expect(b.cards).toHaveLength(3);
     expect(b.frames).toEqual(["Warm"]);
@@ -61,7 +61,7 @@ describe("bundled server", () => {
   it("get_reference returns the card, and one image only when asked", async () => {
     const plain = await call("get_reference", { board: "A", file: "loop.mp4" });
     expect(plain.content).toHaveLength(1);
-    expect(json(plain)).toMatchObject({ file: "loop.mp4", verdict: "dislike" });
+    expect(json(plain)).toMatchObject({ file: "loop.mp4", pins: [], earlierNote: null });
   });
 
   it("get_reference image:true returns one JPEG image (thumb of a video, none for a link)", async () => {
@@ -101,9 +101,9 @@ describe("bundled server", () => {
 
   it("get_taste and search_references return their shapes", async () => {
     const t = json(await call("get_taste"));
-    expect(t).toMatchObject({ withoutReason: 3, warnings: [] });
-    expect(t.liked.map((x: { file: string }) => x.file)).toEqual(["sunset.png", "one.png"]);
-    const s = json(await call("search_references", { query: "crisp", verdict: "like" }));
+    expect(t).toMatchObject({ pins: [], warnings: [] });
+    expect(t.earlierNotes.map((x: { file: string }) => x.file)).toEqual(["sunset.png", "one.png"]);
+    const s = json(await call("search_references", { query: "crisp" }));
     expect(s.results.map((x: { file: string }) => x.file)).toEqual(["one.png"]);
   });
 
@@ -111,13 +111,13 @@ describe("bundled server", () => {
     expect((await call("get_board", { board: "nope" })).isError).toBe(true);
     expect((await call("get_board", { board: "../x" })).isError).toBe(true);
     expect((await call("get_reference", { board: "A", file: "evil.png", image: true })).isError).toBe(true);
-    expect((await call("search_references", { query: "x", verdict: "meh" })).isError).toBe(true);
+    expect((await call("search_references", { query: "x", pin: "meh" })).isError).toBe(true);
   });
 
   it("dist/index.js also serves", async () => {
     const c = await connect(indexJs, isolated);
     try {
-      expect((await c.listTools()).tools).toHaveLength(5);
+      expect((await c.listTools()).tools).toHaveLength(TOOLS.length);
     } finally {
       await c.close();
     }

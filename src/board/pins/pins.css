@@ -1,0 +1,52 @@
+/* Steal / Skip pins: look A (design/m10/mock.js). */
+.pin-layer { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 3; }
+.pin-mark { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 50%; color: #161616; cursor: pointer; pointer-events: auto; }
+.pin-mark.steal { background: var(--blue); }
+.pin-mark.skip { background: var(--red); }
+.pin-mark svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; fill: none; }
+.pin-mark.spot { position: absolute; width: 18px; height: 18px; border: 1.5px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.55); touch-action: none; }
+.pin-mark.spot.on { width: 22px; height: 22px; outline: 2px solid var(--blue); outline-offset: 2px; }
+.pin-mark.whole, .pin-mark.inline { width: 13px; height: 13px; }
+.pin-mark.whole { position: absolute; }
+.pin-mark.whole.on { outline: 2px solid var(--blue); outline-offset: 2px; }
+.pin-mark.whole svg, .pin-mark.inline svg { width: 8px; height: 8px; }
+.pin-mark:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.cap .pin-mark.inline { align-self: center; }
+
+.pin-card { position: absolute; z-index: 7; width: 248px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; gap: 8px; border-radius: 10px; background: var(--menu); border: 1px solid var(--menu-edge); box-shadow: 0 8px 24px rgba(0,0,0,.35); cursor: auto; }
+.pin-card-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pin-card-btns { display: flex; gap: 2px; }
+.pin-seg { position: relative; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--field); }
+.pin-seg > button { position: relative; z-index: 1; height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 12px; color: var(--fg-2); cursor: pointer; transition: color .2s ease-out; }
+.pin-seg > button.on.steal { color: var(--blue); }
+.pin-seg > button.on.skip { color: var(--red); }
+.pin-seg > .slide-thumb { border-radius: 6px; }
+.slide-thumb[data-tone="skip"] { background: var(--red-bg); }
+.pin-icbtn { width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--fg-2); cursor: pointer; }
+.pin-icbtn:hover { background: var(--chip); }
+.pin-icbtn.del { color: var(--red); }
+.pin-icbtn .ic { width: 15px; height: 15px; }
+.pin-field { display: block; width: 100%; box-sizing: border-box; min-height: 34px; max-height: 160px; padding: 7px 10px; resize: none; border-radius: 8px; border: 1px solid var(--blue); background: var(--field); color: var(--fg); font: inherit; font-size: 13px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; outline: none; }
+.pin-quiet { color: var(--fg-3); font-size: 11.75px; font-variant-numeric: tabular-nums; }
+.ctx button.pin-btn { padding: 0 8px; gap: 6px; font-size: 12.5px; }
+.pin-tick { position: absolute; top: 50%; width: 3px; height: 10px; padding: 0; border: 0; border-radius: 1.5px; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px var(--canvas); cursor: pointer; }
+.pin-tick::after { content: ""; position: absolute; inset: -4px -3px; }
+.pin-tick.steal { background: var(--blue); }
+.pin-tick.skip { background: var(--red); }
+.pin-tick.on { width: 4px; height: 14px; }
+.pin-list { display: flex; flex-direction: column; gap: 6px; }
+.pin-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pin-h { display: flex; justify-content: space-between; padding-top: 4px; font-size: 11px; color: var(--fg-3); }
+.pin-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; width: calc(100% + 16px); margin: 0 -8px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.pin-row:hover { background: var(--row-hover); }
+.pin-row.on { background: var(--row-sel); }
+.pin-row .pin-mark { margin-top: 2px; }
+.pin-row-text { font-size: 12.5px; line-height: 1.42; word-break: keep-all; overflow-wrap: anywhere; white-space: pre-line; }
+.pin-row time { padding-top: 1px; font-size: 11.25px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.pin-add { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.pin-add:hover { color: var(--fg); }
+.pin-add .ic { width: 15px; height: 15px; }
+/* A long list scrolls the panel; nothing above it is squeezed. */
+aside.right > * { flex-shrink: 0; }
+aside.right .insp-thumb img { max-height: 120px; }
+@media (prefers-reduced-motion: reduce) { .pin-seg > button { transition: none; } }

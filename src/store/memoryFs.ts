@@ -13,6 +13,13 @@ export function memoryFs(storageKey?: string, storage?: Store): BoardFs {
   const files = new Map<string, Item>();
   let clock = 0;
   let state: AppState = {};
+  // What `trashBoard` took, by the place it said; gone with the page, like the Trash of a stand-in.
+  const trash = new Map<string, [string, Item][]>();
+  let trashed = 0;
+  const watchers = new Set<(board: string) => void>();
+  const tell = (rel: string) => {
+    if (!rel.startsWith(".")) queueMicrotask(() => watchers.forEach((w) => w(rel.split("/")[0])));
+  };
 
   if (storageKey && ls) {
     try {
@@ -40,6 +47,7 @@ export function memoryFs(storageKey?: string, storage?: Store): BoardFs {
   const put = (rel: string, text: string, url?: string) => {
     files.set(rel, { text, url, mtimeMs: ++clock, size: url === undefined ? new TextEncoder().encode(text).length : 0 });
     persist();
+    tell(rel);
   };
 
   return {
@@ -67,6 +75,12 @@ export function memoryFs(storageKey?: string, storage?: Store): BoardFs {
     async writeText(rel, text) {
       put(rel, text);
     },
+    async swapText(rel, expected, next) {
+      const current = files.get(rel)?.text ?? null;
+      if (current !== expected) return { ok: false, current };
+      if (current !== next) put(rel, next);
+      return { ok: true, current: next };
+    },
     async copyUrl(url, rel) {
       put(rel, "", url);
     },
@@ -80,6 +94,7 @@ export function memoryFs(storageKey?: string, storage?: Store): BoardFs {
       const url = URL.createObjectURL(new Blob([buf]));
       files.set(`${board}/${file}`, { text: "", url, mtimeMs: ++clock, size: bytes.length });
       persist();
+      tell(board);
       return { file, size: bytes.length } satisfies Imported;
     },
     async makePreview() {
@@ -118,12 +133,30 @@ export function memoryFs(storageKey?: string, storage?: Store): BoardFs {
     },
     async trashBoard(name) {
       const a = `${name}/`;
-      const gone = [...files.keys()].filter((k) => k.startsWith(a));
+      const gone = [...files].filter(([k]) => k.startsWith(a));
       if (gone.length === 0) throw new Error(`not found: ${name}`);
-      for (const k of gone) files.delete(k);
+      for (const [k] of gone) files.delete(k);
+      const where = `trash/${++trashed}/${name}`;
+      trash.set(where, gone.map(([k, v]) => [k.slice(a.length), v]));
+      persist();
+      return where;
+    },
+    async untrashBoard(from, name) {
+      const held = trash.get(from);
+      if (!held) throw new Error("that board is no longer in the Trash");
+      const b = `${name}/`;
+      if ([...files.keys()].some((k) => k.startsWith(b))) throw new Error(`already exists: ${name}`);
+      for (const [k, v] of held) files.set(b + k, v);
+      trash.delete(from);
       persist();
     },
     fileUrl: (rel) => files.get(rel)?.url ?? "",
+    // The browser has no git.
+    history: async () => ({ state: "nogit", repo: null, start: () => Promise.reject(new Error("no git here")), locked: () => Promise.reject(new Error("no git here")) }),
+    watch(changed) {
+      watchers.add(changed);
+      return () => void watchers.delete(changed);
+    },
     async readState() {
       return { ...state };
     },

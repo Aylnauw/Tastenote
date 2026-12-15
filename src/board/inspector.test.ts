@@ -4,15 +4,11 @@ import { boardSummary, captionMeta, formatBytes, inspectorView, linkTitle, media
 import type { BoardNode, MediaData } from "./types";
 
 describe("boardSummary", () => {
-  it("counts media cards and those without a reason", () => {
-    expect(boardSummary(demoNodes)).toEqual({ cards: 5, withoutReason: 4 });
-  });
-});
-
-describe("boardSummary and copying cards", () => {
-  it("does not count a copying card in withoutReason, or the card's verdict", () => {
+  it("counts media cards and their pins, a copying card's none", () => {
+    const pins = demoNodes.reduce((sum, n) => sum + (n.type === "media" ? (n.data.pins?.length ?? 0) : 0), 0);
+    expect(boardSummary(demoNodes)).toEqual({ cards: 5, pins });
     const copying = { id: "c", type: "media", position: { x: 0, y: 0 }, data: { kind: "Image", name: "c", file: "c.jpg", src: "", tw: 100, ar: 1, verdict: null, copying: "t" } } as unknown as BoardNode;
-    expect(boardSummary([...demoNodes, copying])).toEqual({ cards: 6, withoutReason: 4 });
+    expect(boardSummary([...demoNodes, copying])).toEqual({ cards: 6, pins });
   });
 });
 
@@ -36,28 +32,11 @@ describe("inspectorView", () => {
 });
 
 describe("inspectorView with several selected", () => {
-  const mk = (id: string, verdict: MediaData["verdict"], extra: Partial<MediaData> = {}) =>
-    ({ id, type: "media", position: { x: 0, y: 0 }, data: { kind: "Image", name: id, file: `${id}.jpg`, src: "", tw: 100, ar: 1, verdict, ...extra } }) as unknown as BoardNode;
+  const mk = (id: string) => ({ id, type: "media", position: { x: 0, y: 0 }, data: { kind: "Image", name: id, file: `${id}.jpg`, src: "", tw: 100, ar: 1, verdict: "like" } }) as unknown as BoardNode;
   const memo = { id: "m", type: "memo", position: { x: 0, y: 0 }, data: { text: "t" } } as unknown as BoardNode;
 
-  it("two media cards sharing a verdict show it", () => {
-    expect(inspectorView([mk("a", "like"), mk("b", "like")], [], ["a", "b"])).toEqual({ kind: "many", ids: ["a", "b"], verdict: "like" });
-  });
-  it("cards that differ are mixed", () => {
-    expect(inspectorView([mk("a", "like"), mk("b", "dislike")], [], ["a", "b"])).toMatchObject({ kind: "many", verdict: "mixed" });
-    expect(inspectorView([mk("a", "like"), mk("b", null)], [], ["a", "b"])).toMatchObject({ kind: "many", verdict: "mixed" });
-  });
-  it("unmarked cards light neither side and are not mixed", () => {
-    expect(inspectorView([mk("a", null), mk("b", null)], [], ["a", "b"])).toMatchObject({ kind: "many", verdict: null });
-  });
-  it("a memo among the cards counts in ids but not in the verdict", () => {
-    expect(inspectorView([mk("a", "dislike"), mk("b", "dislike"), memo], [], ["a", "b", "m"])).toEqual({ kind: "many", ids: ["a", "b", "m"], verdict: "dislike" });
-  });
-  it("a copying card is ignored for the verdict", () => {
-    expect(inspectorView([mk("a", "like"), mk("b", null, { copying: "t" })], [], ["a", "b"])).toMatchObject({ kind: "many", verdict: "like" });
-  });
-  it("no media card among them reads as N selected without a verdict", () => {
-    expect(inspectorView([memo, { ...memo, id: "m2" } as BoardNode], [], ["m", "m2"])).toMatchObject({ kind: "many", noCards: true });
+  it("reads as N selected, whatever is among them", () => {
+    expect(inspectorView([mk("a"), mk("b"), memo], [], ["a", "b", "m"])).toEqual({ kind: "many", ids: ["a", "b", "m"] });
     expect(inspectorView(demoNodes, demoEdges, ["vid", "vid-memo"])).toMatchObject({ kind: "many" });
   });
 });
@@ -150,7 +129,7 @@ describe("linkTitle", () => {
   });
 });
 
-it("several non-card items read as N selected, without a verdict", () => {
+it("several non-card items read as N selected", () => {
   const m = (id: string) => ({ id, type: "memo", position: { x: 0, y: 0 }, selected: true, data: { text: "", author: "A", look: "shape" } }) as never;
-  expect(inspectorView([m("a"), m("b")], [], ["a", "b"])).toEqual({ kind: "many", ids: ["a", "b"], verdict: null, noCards: true });
+  expect(inspectorView([m("a"), m("b")], [], ["a", "b"])).toEqual({ kind: "many", ids: ["a", "b"] });
 });

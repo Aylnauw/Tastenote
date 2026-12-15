@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasProps, dropTypedBreak, formatZoom, initialUi, isComposingKey, isDeleteKey, isolateModalKey, isPressTarget, keyToTool, reasonEnter, uiReducer, ZOOM_MAX, ZOOM_MIN } from "./uiState";
+import { canvasProps, formatZoom, initialUi, isComposingKey, isDeleteKey, isolateModalKey, isPressTarget, keyToTool, uiReducer, whenText, ZOOM_MAX, ZOOM_MIN } from "./uiState";
 
 describe("uiReducer", () => {
   it("toggles the left panel", () => {
@@ -146,27 +146,21 @@ describe("isComposingKey", () => {
   });
 });
 
-describe("reasonEnter", () => {
-  it("submits a plain Enter and passes Shift+Enter and other keys", () => {
-    expect(reasonEnter({ key: "Enter", shiftKey: false, isComposing: false, keyCode: 13 })).toBe("submit");
-    expect(reasonEnter({ key: "Enter", shiftKey: true, isComposing: false, keyCode: 13 })).toBe("pass");
-    expect(reasonEnter({ key: "a", shiftKey: false, isComposing: false, keyCode: 65 })).toBe("pass");
-  });
-  it("lets the IME confirm Enter through while composing (Chrome)", () => {
-    expect(reasonEnter({ key: "Enter", shiftKey: false, isComposing: true, keyCode: 229 })).toBe("pass");
-  });
-  it("submits after the commit when WebKit reports the Enter as 229 once composition ended", () => {
-    expect(reasonEnter({ key: "Enter", shiftKey: false, isComposing: false, keyCode: 229 })).toBe("late");
-  });
+describe("whenText", () => {
+  const now = new Date(2027, 0, 1, 12, 0);
+  it.each([
+    [new Date(2027, 0, 1, 9, 5), "Today, 09:05"],
+    [new Date(2026, 11, 31, 23, 59), "Yesterday, 23:59"],
+    [new Date(2026, 11, 13, 14, 32), "13 Dec 2026, 14:32"],
+  ])("%s", (d, out) => expect(whenText(d.toISOString(), now)).toBe(out));
+  it("is empty for a broken time", () => expect(whenText("x")).toBe(""));
 });
 
-describe("dropTypedBreak", () => {
-  it("removes the line break just typed before the caret", () => {
-    expect(dropTypedBreak("좋음\n", 3)).toBe("좋음");
-    expect(dropTypedBreak("가\n나", 2)).toBe("가나");
-  });
-  it("leaves text without a break before the caret alone", () => {
-    expect(dropTypedBreak("좋음", 2)).toBe("좋음");
-    expect(dropTypedBreak("a\nb", 3)).toBe("a\nb");
+describe("the pin tool", () => {
+  it("is I, also under a Korean input source, never while typing or composing", () => {
+    expect(keyToTool({ key: "i", code: "KeyI" })).toBe("pin");
+    expect(keyToTool({ key: "ㅑ", code: "KeyI" })).toBe("pin");
+    expect(keyToTool({ key: "i", code: "KeyI", target: { tagName: "TEXTAREA" } })).toBeNull();
+    expect(keyToTool({ key: "i", code: "KeyI", isComposing: true })).toBeNull();
   });
 });

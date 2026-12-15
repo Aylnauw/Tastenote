@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoEdges, demoNodes } from "./demo";
 import type { BoardNode } from "./types";
-import { buildLayerTree, nodeAriaLabel, nodeRow, selectOnly, splitTail, visibleRows } from "./layers";
+import { buildLayerTree, nodeAriaLabel, nodeRow, splitTail, visibleRows } from "./layers";
 
 const rows = buildLayerTree(demoNodes, demoEdges, 1);
 const memoText = "Title lands in 0.3 s. Steal the overshoot on the type, skip the camera shake.";
@@ -93,16 +93,6 @@ describe("visibleRows", () => {
   });
 });
 
-describe("selectOnly", () => {
-  it("selects one item and clears the rest", () => {
-    const out = selectOnly([{ id: "a", selected: true }, { id: "b" }], "b");
-    expect(out.map((x) => x.selected)).toEqual([false, true]);
-  });
-  it("clears all for null", () => {
-    expect(selectOnly([{ id: "a", selected: true }, { id: "b" }], null).map((x) => x.selected)).toEqual([false, false]);
-  });
-});
-
 describe("splitTail", () => {
   it("keeps the last 12 characters, extension included, as the tail", () => {
     expect(splitTail("2026-12-09 22.31.04.mov")).toEqual(["2026-12-09 ", "22.31.04.mov"]);
@@ -124,11 +114,12 @@ describe("names for empty items and screen readers", () => {
     expect(nodeRow(memo(""), 1).label).toBe("Memo");
     expect(nodeRow(memo("hi", "shape"), 1).label).toBe("hi");
   });
-  it("says what a card is, its verdict and whether it has a reason", () => {
-    const vid = demoNodes.find((n) => n.type === "media" && n.data.kind === "Video")!;
+  it("says what a card is and how many pins it has, never a verdict", () => {
+    const vid = demoNodes.find((n) => n.id === "vid")!;
     const label = nodeAriaLabel(vid);
     expect(label.startsWith(`${(vid.data as { name: string }).name}, video`)).toBe(true);
-    expect(label).toMatch(/no reason|why: /);
+    expect(label).toMatch(/, 2 pins/);
+    expect(label).not.toMatch(/liked|reason|why/);
     expect(nodeAriaLabel(memo("a\n b", "shape"))).toBe("Shape: a b");
   });
 });

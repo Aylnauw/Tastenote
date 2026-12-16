@@ -6,7 +6,7 @@ import { FRONT_KEYS, knownKeyOf, parseMd, stringifyMd, titleLine, type Front } f
 import { type ClaudeMark, readMark } from "./changes";
 import { isObj } from "./merge";
 import { mergePins, samePins } from "./pins";
-import type { ArrowStyle, BoardNode, CommentData, Reply, FrameData, InboxItem, InkData, ItemStyle, MediaData, MemoData } from "../board/types";
+import { type ArrowStyle, type BoardNode, type CommentData, type Reply, type FrameData, type InboxItem, type InkData, type ItemStyle, type MediaData, MEMO_COLORS, type MemoColor, type MemoData } from "../board/types";
 import { readArrowStyle } from "../board/model/arrowStyle";
 import { readStyle } from "../board/model/edit";
 import { accessOf } from "./wiki";
@@ -18,7 +18,7 @@ export { parseMd, stringifyMd, type Front };
 // added, pins + free notes) and board.json (layout, memos, comments, frames, edges).
 
 type Pos = { x: number; y: number };
-type FileMemoData = { text: string; author: string; look?: "text" | "shape" | "emoji"; color?: "purple" | "yellow" } & ItemStyle;
+type FileMemoData = { text: string; author: string; look?: "text" | "shape" | "emoji"; color?: Exclude<MemoColor, "blue"> } & ItemStyle;
 type FileBase = { id: string; position: Pos; width?: number; height?: number; parentId?: string; claude?: ClaudeMark };
 export type FileMedia = FileBase & {
   type: "media";
@@ -27,6 +27,7 @@ export type FileMedia = FileBase & {
   tw: number;
   ar: number;
   frame?: string;
+  live?: true;
 };
 export type FileNode =
   | FileMedia
@@ -122,6 +123,7 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
         const f: FileMedia = { ...base, type: "media", file: d.file, tw: d.tw, ar: d.ar };
         if (d.thumb) f.thumb = d.thumb;
         if (d.frame) f.frame = d.frame;
+        if (d.live) f.live = true;
         out.push(f);
         const name = mdName(d);
         // Two cards on one original share its md: the first card that changed it since it was read speaks for it, else the first.
@@ -326,6 +328,7 @@ function readNode(raw: unknown, card: Card): BoardNode | null {
       d.tw = num(raw.tw, d.tw);
       d.ar = num(raw.ar, d.ar);
       if (typeof raw.frame === "string" && raw.frame !== "") d.frame = raw.frame;
+      if (raw.live === true && d.kind === "Link") d.live = true;
       return { ...base, type: "media", data: d };
     }
     case "memo": {
@@ -333,7 +336,7 @@ function readNode(raw: unknown, card: Card): BoardNode | null {
       if (data.look === "text" || data.look === "shape" || data.look === "emoji") {
         d.look = data.look;
         Object.assign(d, readStyle(data, data.look === "shape" ? ["ink", "width"] : data.look === "text" ? ["ink", "size"] : []));
-      } else if (data.color === "purple" || data.color === "yellow") d.color = data.color;
+      } else if (data.color !== "blue" && MEMO_COLORS.includes(data.color as MemoColor)) d.color = data.color as FileMemoData["color"];
       return { ...base, type: "memo", data: d };
     }
     case "comment": {

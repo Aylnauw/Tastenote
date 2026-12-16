@@ -244,7 +244,8 @@ export function useBoardKeys(opts: Opts) {
 
     /** Esc on the board clears the selection, every time (React Flow's own Esc on a card toggles it back on). */
     const onEscCapture = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || away()) return;
+      // A page that fills the window: Esc puts it back, with its card still selected.
+      if (e.key !== "Escape" || e.defaultPrevented || away() || document.querySelector(".live-full")) return;
       const take = () => {
         e.preventDefault();
         e.stopPropagation();

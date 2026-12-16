@@ -1,6 +1,8 @@
+import { BOARD_COLORS } from "./boardColor";
 import { Icon } from "./icons";
 import { type InspectorView, mediaFacts } from "./inspector";
-import { StyleControls } from "./StyleControls";
+import { type ScreenName, SCREEN_NAMES, screenOf } from "../live/live";
+import { Segments, StyleControls } from "./StyleControls";
 import type { StylePatch } from "./model/edit";
 import type { ReactNode } from "react";
 
@@ -16,9 +18,13 @@ export type RightPanelProps = {
   pins?: ReactNode;
   /** The pages that show the selected card, or any card of the board. */
   pages?: ReactNode;
+  /** The board's color, when it can be changed. */
+  color?: { is: string; set(color: string): void };
+  /** Whether the selected link lives on the board as its page; absent where it cannot. */
+  live?: { on: boolean; set(on: boolean): void; size(screen: ScreenName): void };
 };
 
-export function RightPanel({ view, onStyle, arrows, claude, pins, pages }: RightPanelProps) {
+export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, live }: RightPanelProps) {
   if (view.kind === "summary") {
     return (
       <aside className="right">
@@ -29,6 +35,16 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages }: Right
           <dt>Pins</dt>
           <dd>{view.pins}</dd>
         </dl>
+        {color && (
+          <>
+            <div className="insp-label" id="board-color">Board color</div>
+            <div className="board-colors" role="radiogroup" aria-labelledby="board-color">
+              {BOARD_COLORS.map((c) => (
+                <button key={c.name} type="button" role="radio" aria-checked={color.is === c.color} aria-label={c.name} title={c.name} style={{ background: c.color }} onClick={() => color.set(c.color)} />
+              ))}
+            </div>
+          </>
+        )}
         {pages}
         {claude}
       </aside>
@@ -73,6 +89,16 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages }: Right
             <Icon name="link" />
             <span>{d.source}</span>
           </div>
+          {live && (
+            <button type="button" className="insp-switch" role="switch" aria-checked={live.on} onClick={() => live.set(!live.on)}>
+              <Icon name="screen" />
+              <span>Live web preview</span>
+              <i />
+            </button>
+          )}
+          {live?.on && (
+            <Segments label={`Size · ${d.tw} × ${Math.round(d.tw * d.ar)}`} values={SCREEN_NAMES} value={screenOf(d.tw, Math.round(d.tw * d.ar))} show={(s) => s} onPick={live.size} />
+          )}
         </>
       )}
       {!d.copying && pages}

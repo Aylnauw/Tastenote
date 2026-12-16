@@ -56,6 +56,8 @@
     "allow-wiki-history",
     "allow-wiki-pending",
     "allow-wiki-version",
+    "allow-live-start", "allow-live-states", "allow-live-picture",
+    "allow-chrome-profiles", "allow-chrome-sites", "allow-chrome-import",
     "allow-web-open",
     "allow-web-place",
     "allow-web-close",

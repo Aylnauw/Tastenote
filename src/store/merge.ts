@@ -71,7 +71,7 @@ export function unitsOf(item: Raw): Map<string, Raw> {
 }
 
 // The order the app writes keys in (toFiles), so a change undone gives the same text again.
-const NODE_KEYS = ["id", "position", "width", "height", "parentId", "type", "file", "tw", "ar", "thumb", "frame", "data", "claude"];
+const NODE_KEYS = ["id", "position", "width", "height", "parentId", "type", "file", "tw", "ar", "thumb", "frame", "live", "data", "claude"];
 const EDGE_KEYS = ["id", "source", "target", "sourceHandle", "targetHandle", "path", "color", "weight", "dash", "claude"];
 const DATA_KEYS = ["text", "author", "look", "title", "points", "vw", "vh", "ink", "width", "size", "color"];
 const COMMENT_KEYS = ["author", "text", "at", "replies", "resolved"];

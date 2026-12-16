@@ -4,7 +4,7 @@ import { sideToward } from "../../src/board/geometry.js";
 import { setStyle } from "../../src/board/model/edit.js";
 import { adoptInto, ancestorIds, reparent, sortParentsFirst } from "../../src/board/model/frames.js";
 import { nodeRect, type Rect } from "../../src/board/model/rects.js";
-import type { BoardNode, MediaData } from "../../src/board/types.js";
+import { type BoardNode, INK_COLORS, type MediaData, MEMO_COLORS } from "../../src/board/types.js";
 import { type ChangeRecord, changedByUser, type ClaudeMark, userHangsOn } from "../../src/store/changes.js";
 import { toFiles } from "../../src/store/format.js";
 import { type BoardState, viewOf } from "../../src/store/live.js";
@@ -300,8 +300,8 @@ export function updateItems(s: BoardState, items: UpdateItem[], mark: ClaudeMark
     if (it.line !== undefined) only(look === "shape" || look === "ink", "line");
     if (it.color !== undefined) {
       only(look === "note" || look === "text" || look === "shape" || look === "ink", "color");
-      const notes = ["blue", "purple", "yellow"];
-      if (look === "note" && !notes.includes(it.color)) throw bad(i, `a note is ${notes.join(", ")}`);
+      if (look === "note" && !(MEMO_COLORS as readonly string[]).includes(it.color)) throw bad(i, `a note is ${MEMO_COLORS.join(", ")}`);
+      if (look !== "note" && !(INK_COLORS as readonly string[]).includes(it.color)) throw bad(i, `text, a shape or a stroke is ${INK_COLORS.join(", ")}`);
     }
 
     const [a, b] = [unitsOf(was), unitsOf(now.get(it.id)!)];

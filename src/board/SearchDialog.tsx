@@ -9,6 +9,7 @@ import { isComposingKey, isolateModalKey } from "./uiState";
 import { searchPages, type Wiki } from "../store/wiki";
 import { plain } from "../store/connect";
 import { type Idea, ideasPath } from "../store/ideas";
+import { type OpenPage, searchOpen } from "../live/opened";
 import type { RefChoice, RefLooks } from "../wiki/refs";
 
 type Props = {
@@ -29,10 +30,14 @@ type Props = {
   ideas?: readonly Idea[];
   /** The cards of every board, read when the dialog opens. */
   cards?: RefLooks | null;
+  /** The pages open on the boards: listed first, and before anything is typed. */
+  open?: readonly OpenPage[];
 };
 
+const NONE: readonly OpenPage[] = [];
+
 /** ⌘K: find a card (name, pin, memo, comment) on any board, an idea, a board or a page. */
-export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, onClose, said, looks, onColor, ideas = [], cards }: Props) {
+export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, onClose, said, looks, onColor, ideas = [], cards, open = NONE }: Props) {
   const [away, setAway] = useState<RefChoice[]>([]);
   useEffect(() => {
     let live = true;
@@ -51,9 +56,13 @@ export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, o
     const pages = (named: boolean) => found.filter((p) => p.named === named).map((p): SearchHit => ({ kind: "page", id: p.path, icon: "file", title: p.title, detail: `Page · ${plain(p.line).replace(/^[-*>#\s]+(\[[ x]\] )?/, "") || p.path}` }));
     const things = [...here, ...searchIdeas(query, ideas), ...searchAway(query, away, openBoard)];
     // What is named so comes before a page that only mentions it.
+    const live = searchOpen(query, open);
+    const listed = new Set(live.map((h) => `${h.kind} ${h.id}`));
     const all = onPage ? [...pages(true), ...things, ...pages(false)] : [...things, ...pages(true), ...pages(false)];
-    return [...all.filter((h) => isNamed(query, h)), ...all.filter((h) => !isNamed(query, h))];
-  }, [query, nodes, boards, openBoard, wiki, onPage, said, looks, ideas, away]);
+    const rest = all.filter((h) => !listed.has(`${h.kind} ${h.id}`));
+    return [...live, ...rest.filter((h) => isNamed(query, h)), ...rest.filter((h) => !isNamed(query, h))];
+  }, [query, nodes, boards, openBoard, wiki, onPage, said, looks, ideas, away, open]);
+  const picture = pictureOf(hits[active], nodes, away);
   const asksColor = !!wantedColor(query);
   useEffect(() => {
     if (asksColor) onColor?.();
@@ -82,7 +91,7 @@ export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, o
   return createPortal(
     <div className="search-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {/* A click anywhere in the dialog (icon, hint, list padding) keeps focus in the field, so typing and Esc still work. */}
-      <div className="search" role="dialog" aria-modal="true" aria-label="Search" onMouseDown={(e) => { if (!(e.target as Element).closest("input")) e.preventDefault(); }}>
+      <div className={open.length > 0 ? "search has-look" : "search"} role="dialog" aria-modal="true" aria-label="Search" onMouseDown={(e) => { if (!(e.target as Element).closest("input")) e.preventDefault(); }}>
         <div className="search-field">
           <Icon name="search" />
           <input
@@ -109,6 +118,7 @@ export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, o
           />
           <kbd>esc</kbd>
         </div>
+        <div className="search-body">
         <ul id="search-list" ref={listRef} className="search-list" role="listbox">
           {hits.map((h, i) => (
             <li
@@ -128,8 +138,19 @@ export function SearchDialog({ nodes, boards, openBoard, wiki, onPage, onPick, o
           ))}
           {hits.length === 0 && <li className="search-empty">{query.trim() ? "Nothing matches." : wiki ? "Type to find cards, notes, ideas, boards and pages." : "Type to find cards, notes and boards."}</li>}
         </ul>
+        {open.length > 0 && <div className="search-look" aria-hidden="true">{picture && <img key={picture} src={picture} alt="" />}</div>}
+        </div>
       </div>
     </div>,
     document.body,
   );
+}
+
+/** What the card a result stands for looks like. */
+function pictureOf(hit: SearchHit | undefined, nodes: BoardNode[], away: RefChoice[]): string {
+  if (hit?.kind === "card") {
+    const n = nodes.find((x) => x.id === hit.id);
+    return n?.type === "media" ? n.data.src : "";
+  }
+  return hit?.kind === "away" ? (away.find((c) => c.board === hit.board && c.card.file === hit.file)?.card.src ?? "") : "";
 }

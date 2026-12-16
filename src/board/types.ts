@@ -47,6 +47,8 @@ export type MediaData = Marked & {
   copying?: string;
   frame?: string;
   playing?: boolean;
+  /** A link shown as its living page instead of a picture; `tw` and `ar` are the page's size. */
+  live?: true;
   verdict: Verdict;
   reason?: string;
   source?: string;
@@ -56,8 +58,8 @@ export type MediaData = Marked & {
 /** `look`: a sticky note (none), plain text on the canvas, an outlined shape with text, or one large emoji. */
 export type MemoLook = "text" | "shape" | "emoji";
 /** Sticky color; blue when absent. */
-export type MemoColor = "blue" | "purple" | "yellow";
-export const MEMO_COLORS: MemoColor[] = ["blue", "purple", "yellow"];
+export const MEMO_COLORS = ["yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "gray"] as const;
+export type MemoColor = (typeof MEMO_COLORS)[number];
 /** Line and type color for text, shapes and pen strokes; white when absent. */
 export type InkColor = "white" | "gray" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 export const INK_COLORS: InkColor[] = ["white", "gray", "red", "orange", "yellow", "green", "blue", "purple"];

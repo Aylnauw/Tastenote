@@ -8,6 +8,7 @@ import type { Line } from "../store/transcript";
 import { byColor, type Look, wantedColor } from "../store/look";
 import { lengthText } from "../video/playback";
 import { fold } from "../store/text";
+import { titleOf } from "../store/md";
 
 export type SearchHit =
   /** `at`: found in what is said, at this time. */
@@ -18,10 +19,13 @@ export type SearchHit =
   | { kind: "away"; id: string; board: string; file: string; icon: IconName; title: string; detail: string }
   | { kind: "idea"; id: string; idea: Idea; icon: IconName; title: string; detail: string };
 
+/** A link is called what its page is. */
+const called = (d: MediaData) => (d.kind === "Link" && titleOf(d.mdText)) || d.name;
+
 function cardText(n: BoardNode): { icon: IconName; title: string; detail: string } | null {
   switch (n.type) {
     case "media":
-      return { icon: MEDIA_ICON[n.data.kind], title: n.data.name, detail: [...(n.data.pins ?? []).map((p) => p.text), n.data.reason, n.data.note, n.data.source].filter(Boolean).join(" · ") };
+      return { icon: MEDIA_ICON[n.data.kind], title: called(n.data), detail: [...(n.data.pins ?? []).map((p) => p.text), n.data.reason, n.data.note, n.data.source].filter(Boolean).join(" · ") };
     case "memo":
       return { icon: n.data.look ?? "memo", title: n.data.text, detail: "" };
     case "comment":
@@ -94,10 +98,10 @@ export function searchAway(query: string, cards: readonly { board: string; card:
   return cards
     .filter((c) => c.board !== openBoard)
     .flatMap(({ board, card }) => {
-      const name = fold(card.name);
+      const name = fold(called(card));
       const all = fold([card.name, board, ...(card.pins ?? []).map((p) => p.text), card.reason, card.note, card.source].filter(Boolean).join(" "));
       if (!words.every((w) => all.includes(w))) return [];
-      return [{ score: words.every((w) => name.includes(w)) ? 0 : 1, hit: { kind: "away", id: `${board}/${card.file}`, board, file: card.file, icon: MEDIA_ICON[card.kind], title: card.name, detail: `On ${board}` } as SearchHit }];
+      return [{ score: words.every((w) => name.includes(w)) ? 0 : 1, hit: { kind: "away", id: `${board}/${card.file}`, board, file: card.file, icon: MEDIA_ICON[card.kind], title: called(card), detail: `On ${board}` } as SearchHit }];
     })
     .sort((a, b) => a.score - b.score)
     .slice(0, limit)

@@ -41,3 +41,25 @@
 .body.web-open > .side-r { visibility: hidden; }
 .body.web-open .zoom { display: none; }
 .body.web-open .ingest-notice { max-width: calc(100% - var(--pl, 0px) - var(--pr, 0px) - 24px); }
+
+/* Import logins from Chrome. */
+.dialog.logins { width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.logins h2 { margin: 0; }
+.logins p { font-size: 12.5px; line-height: 1.5; }
+.logins .dialog-error { margin: 0; }
+.login-find { display: flex; gap: 8px; }
+.login-find input, .login-find select { height: 32px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 8px; background: var(--field); color: var(--fg); font: inherit; min-width: 0; }
+.login-find input { flex: 1; }
+.login-find select { max-width: 45%; }
+.login-find :focus-visible, .login-list input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.login-list { height: 264px; overflow-y: auto; border: 1px solid var(--panel-edge); border-radius: 8px; padding: 4px; }
+.login-list label { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; font-size: 13px; }
+.login-list label:hover { background: var(--row-hover); }
+.login-list input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--sel); }
+.login-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.login-list em { flex: none; font-style: normal; font-size: 12px; color: var(--fg-2); }
+.login-list p { padding: 8px; }
+.logins .dialog-actions { margin-top: 4px; align-items: center; }
+.login-count { flex: 1; font-size: 12.5px; color: var(--fg-2); }
+.login-main { background: var(--blue-bg); color: var(--blue); }
+.login-main:hover:not(:disabled) { background: var(--blue-bg); filter: brightness(1.25); }

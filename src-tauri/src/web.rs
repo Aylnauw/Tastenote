@@ -12,7 +12,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::{
-    NSData, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
+    NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
     NSString, NSURL, NSURLRequest, NSUUID,
 };
 use objc2_web_kit::{
@@ -173,8 +173,8 @@ impl PageDelegate {
     }
 }
 
-struct Page {
-    view: Retained<WKWebView>,
+pub(crate) struct Page {
+    pub(crate) view: Retained<WKWebView>,
     delegate: Retained<PageDelegate>,
 }
 
@@ -191,7 +191,7 @@ thread_local! {
 }
 
 /// Runs `f` on the main thread and waits for its answer.
-fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(MainThreadMarker, &AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(MainThreadMarker, &AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, String> {
     let (tx, rx) = channel();
     let handle = app.clone();
     app.run_on_main_thread(move || {
@@ -202,7 +202,7 @@ fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(MainThreadMarker, 
     rx.recv_timeout(Duration::from_secs(10)).map_err(|e| e.to_string())?
 }
 
-fn window(app: &AppHandle) -> Result<Retained<NSWindow>, String> {
+pub(crate) fn window(app: &AppHandle) -> Result<Retained<NSWindow>, String> {
     let w = app.get_webview_window(crate::MAIN).ok_or("no window")?;
     let ptr = w.ns_window().map_err(|e| e.to_string())?;
     unsafe { Retained::retain(ptr.cast::<NSWindow>()) }.ok_or_else(|| "no window".into())
@@ -223,13 +223,14 @@ fn data_store(mtm: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
     unsafe { WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm) }
 }
 
-fn new_page(mtm: MainThreadMarker, app: &AppHandle, panel: bool, frame: NSRect) -> Page {
+/// `live`: a page on the board, whose videos play without sound by themselves, as in any browser.
+pub(crate) fn new_page(mtm: MainThreadMarker, app: &AppHandle, panel: bool, live: bool, frame: NSRect) -> Page {
     let config = unsafe { WKWebViewConfiguration::new(mtm) };
     unsafe {
         config.setWebsiteDataStore(&data_store(mtm));
         config.setApplicationNameForUserAgent(Some(&NSString::from_str(BROWSER_NAME)));
         // A page only plays sound once it is clicked, and the picture view is never clicked.
-        config.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All);
+        config.setMediaTypesRequiringUserActionForPlayback(if live { WKAudiovisualMediaTypes::Audio } else { WKAudiovisualMediaTypes::All });
     }
     // A page opens nothing by itself: what it asks for without a click would replace what is being read.
     unsafe { config.preferences().setJavaScriptCanOpenWindowsAutomatically(false) };
@@ -248,7 +249,7 @@ fn new_page(mtm: MainThreadMarker, app: &AppHandle, panel: bool, frame: NSRect) 
     Page { view, delegate }
 }
 
-fn load(view: &WKWebView, url: &str) -> Result<(), String> {
+pub(crate) fn load(view: &WKWebView, url: &str) -> Result<(), String> {
     if !may_open(url) {
         return Err(ADDRESS_REFUSED.into());
     }
@@ -260,10 +261,10 @@ fn load(view: &WKWebView, url: &str) -> Result<(), String> {
 /// A place in the app's page, in CSS pixels from the window's top left.
 #[derive(Deserialize, Clone, Copy)]
 pub struct Rect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) w: f64,
+    pub(crate) h: f64,
 }
 
 fn frame_in(content: &NSView, r: Rect) -> NSRect {
@@ -286,8 +287,11 @@ fn focus_app(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// True when the key window's first responder is the web panel's page or something inside it. Main thread only.
+/// True when the key window's first responder is the web panel's page, a page on the board, or something inside one. Main thread only.
 pub fn panel_has_focus(app: &AppHandle) -> bool {
+    if crate::live::has_focus() {
+        return true;
+    }
     let Ok(window) = window(app) else { return false };
     let Some(mut at) = window.firstResponder().and_then(|r| r.downcast::<NSView>().ok()) else { return false };
     PANEL.with(|p| {
@@ -317,7 +321,7 @@ pub fn web_open(app: AppHandle, url: String, rect: Rect) -> Result<(), String> {
         PANEL.with(|p| {
             let mut p = p.borrow_mut();
             let page = p.get_or_insert_with(|| {
-                let page = new_page(mtm, app, true, frame_in(&content, rect));
+                let page = new_page(mtm, app, true, false, frame_in(&content, rect));
                 content.addSubview(&page.view);
                 page
             });
@@ -391,7 +395,7 @@ pub struct PageState {
     failed: Option<String>,
 }
 
-fn state_of(p: &Page) -> PageState {
+pub(crate) fn state_of(p: &Page) -> PageState {
     unsafe {
         let failed = p.delegate.ivars().failed.borrow().clone();
         let shown = p.view.URL().and_then(|u| u.absoluteString()).map(|s| s.to_string()).unwrap_or_default();
@@ -438,11 +442,19 @@ enum Area {
 
 /// What the view shows now, as a PNG.
 fn snapshot(app: &AppHandle, pick: Pick, area: Area) -> Result<Vec<u8>, String> {
+    shoot(app, area, move |f| pick().with(|p| f(p.borrow().as_ref().ok_or("no page is open")?)))
+}
+
+/// The top of a page, in the shape of a card's picture. `find` hands it the page, on the main thread.
+pub(crate) fn picture_of(app: &AppHandle, find: impl FnOnce(&dyn Fn(&Page) -> Result<(), String>) -> Result<(), String> + Send + 'static) -> Result<Vec<u8>, String> {
+    shoot(app, Area::Top, find)
+}
+
+fn shoot(app: &AppHandle, area: Area, find: impl FnOnce(&dyn Fn(&Page) -> Result<(), String>) -> Result<(), String> + Send + 'static) -> Result<Vec<u8>, String> {
     let (tx, rx) = channel();
     on_main(app, move |mtm, _| {
-        pick().with(|p| {
-            let p = p.borrow();
-            let page = p.as_ref().ok_or("no page is open")?;
+        find(&|page: &Page| {
+            let tx = tx.clone();
             let config = unsafe { WKSnapshotConfiguration::new(mtm) };
             unsafe { config.setSnapshotWidth(Some(&NSNumber::new_f64(PICTURE_W))) };
             let size = page.view.bounds().size;
@@ -462,7 +474,7 @@ fn snapshot(app: &AppHandle, pick: Pick, area: Area) -> Result<Vec<u8>, String> 
                 let _ = tx.send(r);
             });
             unsafe { page.view.takeSnapshotWithConfiguration_completionHandler(Some(&config), &done) };
-            Ok::<_, String>(())
+            Ok(())
         })
     })?;
     wait(rx, Duration::from_secs(5))
@@ -486,7 +498,7 @@ fn picture_path(root: &Path, board: &str, file: &str) -> Result<PathBuf, String>
     crate::store::resolve_target(root, &format!("{board}/.thumbs/{file}.png"))
 }
 
-fn write_picture(board: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_picture(board: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
     crate::store::write_atomic(&picture_path(&crate::store::root_path()?, board, file)?, bytes)
 }
 
@@ -501,6 +513,46 @@ pub async fn web_picture(app: AppHandle, board: String, file: String, url: Strin
     })
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Puts `cookies` in the pages' own store; each answers on `done` once it is in. Returns how many were put.
+pub(crate) fn put_cookies(mtm: MainThreadMarker, cookies: &[crate::chrome::Cookie], done: std::sync::mpsc::Sender<()>) -> usize {
+    let store = unsafe { data_store(mtm).httpCookieStore() };
+    let mut put = 0;
+    for c in cookies {
+        let Some(cookie) = http_cookie(c) else { continue };
+        let done = done.clone();
+        let then = RcBlock::new(move || {
+            let _ = done.send(());
+        });
+        unsafe { store.setCookie_completionHandler(&cookie, Some(&then)) };
+        put += 1;
+    }
+    put
+}
+
+fn http_cookie(c: &crate::chrome::Cookie) -> Option<Retained<NSHTTPCookie>> {
+    let text = |s: &str| -> Retained<AnyObject> { NSString::from_str(s).into() };
+    let mut of: Vec<(&str, Retained<AnyObject>)> = vec![("Name", text(&c.name)), ("Value", text(&c.value)), ("Domain", text(&c.host)), ("Path", text(&c.path))];
+    if c.secure {
+        of.push(("Secure", text("TRUE")));
+    }
+    // Not among the public names, but read: the test below watches that it is.
+    if c.http_only {
+        of.push(("HttpOnly", text("TRUE")));
+    }
+    if let Some(s) = c.same_site {
+        of.push(("SameSite", text(s)));
+    }
+    match c.expires {
+        Some(t) => of.push(("Expires", NSDate::dateWithTimeIntervalSince1970(t).into())),
+        None => of.push(("Discard", text("TRUE"))),
+    }
+    let names: Vec<Retained<NSString>> = of.iter().map(|(k, _)| NSString::from_str(k)).collect();
+    let names: Vec<&NSString> = names.iter().map(|k| &**k).collect();
+    let values: Vec<&AnyObject> = of.iter().map(|(_, v)| &**v).collect();
+    let all = NSDictionary::<NSString, AnyObject>::from_slices(&names, &values);
+    unsafe { NSHTTPCookie::cookieWithProperties(&all) }
 }
 
 /// Every cookie and everything sites stored in the panel's own data store. Safari's and Chrome's are theirs.
@@ -604,7 +656,7 @@ fn card_picture(app: &AppHandle, url: String, shot: Option<Shot>, board: &str, f
     let (url, size) = shot.as_ref().map_or((url, CARD), |s| (s.url.clone(), (s.w.clamp(200.0, 1600.0), s.h.clamp(200.0, 1600.0))));
     on_main(app, move |mtm, app| {
         let content = content(app)?;
-        let page = new_page(mtm, app, false, NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.0, size.1)));
+        let page = new_page(mtm, app, false, false, NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.0, size.1)));
         // Under the app's own page: drawn, but never seen or clicked.
         content.addSubview_positioned_relativeTo(&page.view, NSWindowOrderingMode::Below, None);
         load(&page.view, &url)?;
@@ -677,6 +729,22 @@ pub async fn web_card(app: AppHandle, url: String, board: String, file: String, 
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_copied_cookie_keeps_what_guards_it() {
+        // macOS keeps none longer than 400 days.
+        let soon = (NSDate::now().timeIntervalSince1970() + 86_400.0).floor();
+        let c = crate::chrome::Cookie { host: ".example.com".into(), name: "s".into(), value: "a, \"b\";=c".into(), path: "/in".into(), expires: Some(soon), secure: true, http_only: true, same_site: Some("strict") };
+        let h = http_cookie(&c).unwrap();
+        assert!(h.isHTTPOnly() && h.isSecure() && !h.isSessionOnly());
+        assert_eq!((h.value().to_string(), h.domain().to_string(), h.path().to_string()), (c.value.clone(), ".example.com".into(), "/in".into()));
+        assert_eq!(h.expiresDate().unwrap().timeIntervalSince1970(), soon);
+        assert_eq!(h.sameSitePolicy().unwrap().to_string(), "strict");
+        let plain = http_cookie(&crate::chrome::Cookie { host: "www.example.com".into(), expires: None, secure: false, http_only: false, same_site: None, ..c }).unwrap();
+        assert!(!plain.isHTTPOnly() && !plain.isSecure() && plain.isSessionOnly());
+        // Without the dot it stays with that one host.
+        assert_eq!(plain.domain().to_string(), "www.example.com");
+    }
 
     #[test]
     fn a_saved_page_never_replaces_one_and_needs_its_board() {

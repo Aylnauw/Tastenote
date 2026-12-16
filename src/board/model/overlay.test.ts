@@ -15,6 +15,8 @@ describe("overlay geometry", () => {
     expect(barAlign({ x: 400, y: 300, w: 100, h: 100 }, 900)).toBe("center");
     expect(barAlign({ x: 850, y: 300, w: 28, h: 28 }, 900)).toBe("end");
     expect(barAlign({ x: 10, y: 300, w: 28, h: 28 }, 900)).toBe("start");
+    // A wider bar, the one with the colors, reaches the side sooner.
+    expect(barAlign({ x: 60, y: 300, w: 140, h: 80 }, 900, undefined, 340)).toBe("start");
   });
 
   it("places the bar 36px above the selection, 180x34", () => {

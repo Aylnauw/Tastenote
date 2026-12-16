@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { NodeToolbar, Position, useViewportStore } from "@xyflow/react";
-import { barAlign, barSide, toScreen } from "./model/overlay";
+import { barAlign, barSide, MEMO_BAR_W, toScreen } from "./model/overlay";
 import type { Rect } from "./model/rects";
 import { useObstacleFlowRects, useSelectionFlowRect } from "./overlayStore";
 import { Icon, type IconName } from "./icons";
@@ -48,15 +48,27 @@ function chromeRects(): Rect[] {
   });
 }
 
+/** The canvas runs on under the side panels: what is seen of it lies between these two. */
+function seenBetween(): [left: number, right: number | null] {
+  const canvas = document.querySelector(".react-flow")?.getBoundingClientRect();
+  const left = document.querySelector("aside.left")?.getBoundingClientRect();
+  const right = document.querySelector("aside.right")?.getBoundingClientRect();
+  if (!canvas) return [0, null];
+  return [left ? Math.max(0, left.right - canvas.left) : 0, right ? right.left - canvas.left : null];
+}
+
 /** One bar for the whole selection, above the group's bounds. */
 export function SelectionBar({ nodeIds, source, onOpenSource, onSaveMedia, onTranscript, transcriptOpen, onSimilar, similarOpen, onPin, onComment, moreItems, memoColor, onMemoColor }: Props) {
-  // Near a canvas side the bar lines up with the selection's edge instead of running off-canvas.
+  // Near a canvas side the bar lines up with the selection's edge instead of running under the panel there.
   const sel = useSelectionFlowRect();
-  const align = useViewportStore((s) => (sel ? barAlign(toScreen(sel, s.transform), s.width) : "center"));
+  const barW = memoColor ? MEMO_BAR_W : undefined;
+  const [from, to] = seenBetween();
+  const inSeen = (r: Rect): Rect => ({ ...r, x: r.x - from });
+  const align = useViewportStore((s) => (sel ? barAlign(inSeen(toScreen(sel, s.transform)), (to ?? s.width) - from, undefined, barW) : "center"));
   // Flips under the selection when, above, it would cover another card.
   const obstacles = useObstacleFlowRects();
-  const chrome = chromeRects();
-  const side = useViewportStore((s) => (sel ? barSide(toScreen(sel, s.transform), obstacles.map((o) => toScreen(o, s.transform)), s.width, s.height, undefined, chrome) : "top"));
+  const chrome = chromeRects().map(inSeen);
+  const side = useViewportStore((s) => (sel ? barSide(inSeen(toScreen(sel, s.transform)), obstacles.map((o) => inSeen(toScreen(o, s.transform))), (to ?? s.width) - from, s.height, undefined, chrome, barW) : "top"));
   const [more, setMore] = useState<DOMRect | null>(null);
   const close = useCallback(() => setMore(null), []);
   return (

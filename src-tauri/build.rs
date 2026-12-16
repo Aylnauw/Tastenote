@@ -47,6 +47,8 @@ fn main() {
             "wiki_history",
             "wiki_pending",
             "wiki_version",
+            "live_start", "live_states", "live_picture",
+            "chrome_profiles", "chrome_sites", "chrome_import",
             "web_open",
             "web_place",
             "web_close",

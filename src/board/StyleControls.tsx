@@ -5,7 +5,7 @@ import { ARROW_DASHES, ARROW_PATHS, INK_COLORS, MEMO_COLORS, STROKE_WIDTHS, TEXT
 const title = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** One row of color dots; a ring slides to the chosen one. */
-function Colors<T extends string>({ label, values, value, dot, onPick }: { label: string; values: T[]; value: T | undefined; dot: (v: T) => string; onPick: (v: T) => void }) {
+function Colors<T extends string>({ label, values, value, dot, onPick }: { label: string; values: readonly T[]; value: T | undefined; dot: (v: T) => string; onPick: (v: T) => void }) {
   return (
     <>
       <span className="insp-label">{label}</span>
@@ -22,7 +22,7 @@ function Colors<T extends string>({ label, values, value, dot, onPick }: { label
 }
 
 /** A segmented choice; the fill slides to the chosen segment. */
-function Segments<T extends string>({ label, values, value, show, onPick }: { label: string; values: T[]; value: T | undefined; show: (v: T) => React.ReactNode; onPick: (v: T) => void }) {
+export function Segments<T extends string>({ label, values, value, show, onPick }: { label: string; values: T[]; value: T | undefined; show: (v: T) => React.ReactNode; onPick: (v: T) => void }) {
   return (
     <>
       <span className="insp-label">{label}</span>

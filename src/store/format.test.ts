@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Edge } from "@xyflow/react";
 import { demoEdges, demoNodes } from "../board/demo";
-import type { BoardNode, MediaData } from "../board/types";
+import { type BoardNode, type MediaData, MEMO_COLORS } from "../board/types";
 import { setStyle, updateData } from "../board/model/edit";
 import { fromFiles, looseInbox, mdName, parseMd, planWrites, stringifyMd, toFiles, unusedItems, usedFiles, type BoardFile } from "./format";
 
@@ -396,11 +396,15 @@ describe("fromFiles cleanup", () => {
   it("keeps a memo's color and drops unknown ones", () => {
     const out = load(board([
       { id: "p", type: "memo", position: { x: 0, y: 0 }, data: { text: "", author: "A", color: "purple" } },
-      { id: "x", type: "memo", position: { x: 0, y: 0 }, data: { text: "", author: "A", color: "red" } },
+      { id: "x", type: "memo", position: { x: 0, y: 0 }, data: { text: "", author: "A", color: "neon" } },
     ]));
     expect(out.nodes.map((n) => n.data)).toEqual([{ text: "", author: "A", color: "purple" }, { text: "", author: "A" }]);
     const back = reload(out.nodes, []);
     expect(back.nodes[0].data).toEqual({ text: "", author: "A", color: "purple" });
+    for (const color of MEMO_COLORS) {
+      const one = load(board([{ id: "c", type: "memo", position: { x: 0, y: 0 }, data: { text: "", author: "A", color } }]));
+      expect((one.nodes[0].data as { color?: string }).color ?? "blue").toBe(color);
+    }
   });
 
   it("keeps text, shape and pen styles, dropping defaults and unknown values", () => {

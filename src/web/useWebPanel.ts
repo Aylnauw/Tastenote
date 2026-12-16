@@ -20,7 +20,7 @@ import { onCard, pictured, picturedByPanel } from "./usePageCards";
 import type { PanelActions, ShownPage } from "./WebPanel";
 
 /** The card the browsing started at, and its address. `asked` counts the openings, so the same tab can be asked for again. */
-type Opened = { id: string; file: string; url: string; tab: "page" | "text"; asked: number };
+type Opened = { id: string; file: string; url: string; /** `url` is not the card's own page but one it was browsed on to. */ moved: boolean; tab: "page" | "text"; asked: number };
 /** A page looked at this long is kept; one clicked through is not. */
 const DWELL = 1200;
 const FOLLOW_KEY = "tastenote.web.follow";
@@ -93,7 +93,7 @@ export function useWebPanel(opts: Opts) {
 
   // The saved text of the page the panel shows.
   const [text, setText] = useState<string | null>(null);
-  const textCard = shown ? cardOfPage(nodes, shown.id, at?.url ?? shown.url, at?.moved ?? false) : null;
+  const textCard = shown ? cardOfPage(nodes, shown.id, at?.url ?? shown.url, at?.moved ?? shown.moved) : null;
   const textName = textCard?.data.saved?.md ?? null;
   useEffect(() => {
     setText(null);
@@ -105,14 +105,16 @@ export function useWebPanel(opts: Opts) {
     };
   }, [fs, board, textName]);
 
-  const open = (id: string, tab: "page" | "text" = "page") => {
+  /** `at`: the page the card was browsed on to, opened instead of its own. */
+  const open = (id: string, tab: "page" | "text" = "page", at?: string) => {
     const n = latest.current.nodes.find((x) => x.id === id);
     if (n?.type !== "media" || n.data.kind !== "Link" || !n.data.source || !isHttpUrl(n.data.source) || !webHost()) return;
     // One thing at a time beside the board: the page is put away first.
-    if (now.current.closePage) return void now.current.closePage().then((left) => left && setTimeout(() => open(id, tab), 0));
+    if (now.current.closePage) return void now.current.closePage().then((left) => left && setTimeout(() => open(id, tab, at), 0));
     // The same card again keeps the page it is on; only the tab is asked for.
-    if (opened?.id !== id) setAt(null);
-    setOpened({ id, file: n.data.file, url: n.data.source, tab, asked: (opened?.asked ?? 0) + 1 });
+    const same = opened?.id === id && (tab === "text" || samePage(opened.url, at ?? n.data.source)) ? opened : null;
+    if (!same) setAt(null);
+    setOpened({ id, file: n.data.file, url: same?.url ?? at ?? n.data.source, moved: same?.moved ?? at !== undefined, tab, asked: (opened?.asked ?? 0) + 1 });
     // The panel must not cover the card it was opened from.
     clearOfPanel(nodeRect(latest.current.nodes, id));
   };
@@ -159,11 +161,11 @@ export function useWebPanel(opts: Opts) {
   };
 
   const onPage = (card: Opened) => (s: PageState) => {
-    setAt({ url: s.url, title: s.title, moved: s.canBack });
+    setAt({ url: s.url, title: s.title, moved: s.canBack || card.moved });
     followed(card, s);
     // A link card without a picture gets one the first time its page is opened.
     const n = latest.current.nodes.find((x) => x.id === card.id);
-    if (n?.type !== "media" || n.data.src || n.data.fetch || picturing.current.has(card.file)) return;
+    if (n?.type !== "media" || n.data.src || n.data.fetch || card.moved || picturing.current.has(card.file)) return;
     // The card's own page: its address, or where the site sent it on the way in.
     if (s.canBack && !samePage(s.url, card.url)) return;
     picturing.current.add(card.file);

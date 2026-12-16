@@ -8,6 +8,7 @@ import { dataTransferToIncoming, type DataLike, dropToIncoming, type Ingested, p
 import { type Clip, readClip } from "./native";
 import { copyingIds, dropCopying, dropEdgesOf, fillCopied, type Incoming, placeCopying, placeIncoming, withPreview } from "./place";
 import { skippedText } from "./rules";
+import { liveHost, pageSize } from "../live/live";
 
 type Opts = {
   /** null: nothing can be added (loading placeholder, ?stress). */
@@ -67,7 +68,7 @@ export async function addIncoming(
   } catch {
     /* no listing: the cards' names are all we know */
   }
-  setNodes((ns) => placeIncoming(ns, items, at, { fileUrl: (f) => fs.fileUrl(`${board}/${f}`), taken: names, free }));
+  setNodes((ns) => placeIncoming(ns, items, at, { fileUrl: (f) => fs.fileUrl(`${board}/${f}`), taken: names, free, ...(liveHost() ? { page: pageSize } : {}) }));
   for (const item of items) if (item.type === "file") previewLater({ fs, board, setNodes, taken, live }, item.kind, item.imported.file);
 }
 

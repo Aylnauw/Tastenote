@@ -1,8 +1,10 @@
+mod chrome;
 mod history;
 mod inbox;
 mod lock;
 mod mcp;
 mod ingest;
+mod live;
 pub mod look;
 pub mod media;
 mod pasteboard;
@@ -27,6 +29,9 @@ const LOCALHOST_PORT: u16 = 14523;
 /// The app's own window.
 pub(crate) const MAIN: &str = "main";
 const QUIT_ID: &str = "quit";
+/// Opens the window that copies logins from Chrome.
+const CHROME_ID: &str = "chrome-logins";
+const MENU_CHROME_EVENT: &str = "menu-chrome";
 const UNDO_ID: &str = "undo";
 const REDO_ID: &str = "redo";
 /// Edit > Undo and Redo tell the window which one was pressed ("undo" or "redo").
@@ -45,8 +50,11 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let quit = MenuItemBuilder::with_id(QUIT_ID, format!("Quit {name}"))
         .accelerator("CmdOrCtrl+Q")
         .build(app)?;
+    let chrome = MenuItemBuilder::with_id(CHROME_ID, "Import Logins from Chrome…").build(app)?;
     let app_sub = SubmenuBuilder::new(app, &name)
         .about(Some(about))
+        .separator()
+        .item(&chrome)
         .separator()
         .services()
         .separator()
@@ -140,6 +148,10 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id() == QUIT_ID {
                 close_main_or_exit(app);
+            } else if event.id() == CHROME_ID {
+                if let Err(e) = app.emit_to(MAIN, MENU_CHROME_EVENT, ()) {
+                    eprintln!("could not open the Chrome window: {e}");
+                }
             } else if event.id() == UNDO_ID || event.id() == REDO_ID {
                 let kind = if event.id() == UNDO_ID { "undo" } else { "redo" };
                 history_from_menu(app, kind);
@@ -197,6 +209,12 @@ pub fn run() {
             wiki::wiki_history,
             wiki::wiki_pending,
             wiki::wiki_version,
+            live::live_start,
+            live::live_states,
+            live::live_picture,
+            chrome::chrome_profiles,
+            chrome::chrome_sites,
+            chrome::chrome_import,
             web::web_open,
             web::web_place,
             web::web_close,
@@ -228,13 +246,17 @@ pub fn run() {
             if let Err(e) = quit::install(app.handle()) {
                 eprintln!("quitting from the Dock may skip the last save: {e}");
             }
-            match watch::start(app.handle()) {
-                Ok(w) => {
-                    app.manage(w);
+            // Aside: opening a folder waits while macOS asks the user about it, and the window must not.
+            let watching = app.handle().clone();
+            std::thread::spawn(move || {
+                match watch::start(&watching) {
+                    Ok(w) => {
+                        watching.manage(w);
+                    }
+                    Err(e) => eprintln!("not watching the boards: {e}"),
                 }
-                Err(e) => eprintln!("not watching the boards: {e}"),
-            }
-            wiki::start_watching(app.handle());
+                wiki::start_watching(&watching);
+            });
             #[cfg(feature = "probe")]
             probe::start(app.handle());
             // Job folders a run that was killed could not clear.

@@ -48,6 +48,7 @@ const PATHS = {
   reload: "M19 12a7 7 0 11-2.1-5M17 3.5v4h-4",
   out: "M13 5h6v6M19 5l-8 8M17 14v5H5V7h5",
   camera: "M4 8h4l1.5-2.5h5L16 8h4v11H4zM12 10.3a3.2 3.2 0 110 6.4 3.2 3.2 0 010-6.4z",
+  screen: "M4 4.5h16v11.500H4zM9.500 19.500h5M12 16v3.500",
   board: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
 } as const;
 

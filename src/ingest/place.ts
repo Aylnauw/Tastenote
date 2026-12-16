@@ -1,5 +1,5 @@
 import type { XYPosition } from "@xyflow/react";
-import type { BoardNode, MediaData } from "../board/types";
+import type { BoardNode, MediaData, MemoData } from "../board/types";
 import { makeMemo } from "../board/model/edit";
 import { reparent } from "../board/model/frames";
 import { nodeRect } from "../board/model/rects";
@@ -7,6 +7,7 @@ import { deselect } from "../board/model/selection";
 import { newId } from "../board/model/ids";
 import { frontValues, parseMd } from "../store/format";
 import type { Imported } from "../store/fs";
+import { textBoxSize } from "./textBox";
 import { AUDIO_AR, AUDIO_TW, kindOf, linkMdName, today } from "./rules";
 
 /**
@@ -44,7 +45,7 @@ export function placeIncoming(
   nodes: BoardNode[],
   items: Incoming[],
   at: XYPosition,
-  opts: { fileUrl(f: string): string; taken: Set<string>; now?: Date; free?: boolean | "nudge" },
+  opts: { fileUrl(f: string): string; taken: Set<string>; now?: Date; free?: boolean | "nudge"; /** A new link is its living page, this big; without it, a picture of the page. */ page?(url: string): { w: number; h: number } },
 ): BoardNode[] {
   const added = today(opts.now);
   let out: BoardNode[] = deselect(nodes);
@@ -55,9 +56,10 @@ export function placeIncoming(
     const c = { x: at.x + i * STEP, y: at.y + i * STEP };
     let node: BoardNode;
     if (item.type === "text") {
-      const memo = makeMemo(c, out);
-      const { fresh: _f, ...rest } = memo.data as { text: string; author: string; fresh?: true };
-      node = { ...memo, data: { ...rest, text: item.text } } as BoardNode;
+      const { w, h } = textBoxSize(item.text);
+      const box = makeMemo(c, out, undefined, "text", item.text);
+      const { fresh: _f, ...rest } = box.data as MemoData;
+      node = { ...box, position: { x: c.x - w / 2, y: c.y - h / 2 }, width: w, height: h, data: rest } as BoardNode;
     } else {
       let data: MediaData;
       if (item.type === "file") {
@@ -98,6 +100,11 @@ export function placeIncoming(
           // Pasted or dropped now (an md from disk or the Inbox contacts nothing).
           ...(item.file === undefined && item.mdText === undefined ? { fetch: true as const } : {}),
         };
+        if (data.fetch && opts.page) {
+          const { w, h } = opts.page(item.url);
+          const { fetch: _f, ...rest } = data;
+          data = { ...rest, live: true, tw: w, ar: h / w };
+        }
       }
       node = {
         id: newId("media", out),

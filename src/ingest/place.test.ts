@@ -58,11 +58,24 @@ test("a link placed again before its md is saved gets a new md name", () => {
   expect(media(second[1]).data.file).toBe("example.com-2.md");
 });
 
-test("text becomes a memo with that text", () => {
+test("text becomes a text box with that text", () => {
   const out = placeIncoming([], [{ type: "text", text: "hello" }], { x: 0, y: 0 }, opts);
   expect(out[0].type).toBe("memo");
   expect((out[0].data as { text: string }).text).toBe("hello");
+  expect((out[0].data as { look?: string }).look).toBe("text");
   expect((out[0].data as { fresh?: true }).fresh).toBeUndefined();
+});
+
+test("a pasted text box is as big as its words need", () => {
+  const size = (text: string) => {
+    const [n] = placeIncoming([], [{ type: "text", text }], { x: 100, y: 100 }, opts);
+    expect([n.position.x + n.width! / 2, n.position.y + n.height! / 2]).toEqual([100, 100]);
+    return [n.width!, n.height!];
+  };
+  const [w, h] = size("hi");
+  expect(size("hi\nhi\nhi")).toEqual([w, h + 52]);
+  expect(size("a long line of words ".repeat(20))[0]).toBe(480);
+  expect(size("a long line of words ".repeat(20))[1]).toBeGreaterThan(h + 200);
 });
 
 test("dropped inside a frame joins it", () => {

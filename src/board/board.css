@@ -95,6 +95,7 @@ aside.right { width: var(--right-w, 288px); flex: none; padding: 16px; display: 
   --row-sel: #383838; --row-hover: #2B2B2B;
   --wire: #E4E4E4;
   --sticky-blue: #94C1F7; --sticky-purple: #BFB4F9; --sticky-yellow: #F4E27A;
+  --sticky-orange: #F8C184; --sticky-red: #F3A298; --sticky-pink: #F5B4D3; --sticky-teal: #8FD9D0; --sticky-green: #AEDB9B; --sticky-gray: #D2D1CD;
   --tb-h: 46px; --left-w: 248px; --right-w: 288px; --icon-w: 1.6; --tool-b: 20px;
 }
 body { font: 13px/1.35 -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; color: var(--fg); background: var(--canvas); }
@@ -206,7 +207,7 @@ aside.left { background: var(--side); border-right: 1px solid #262626; padding: 
 .memo p { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; flex: 1; min-height: 0; overflow: hidden; }
 .memo-edit, .memo-edit:focus, .memo-edit:focus-visible { outline: 0; box-shadow: none; border: 0; }
 .memo-edit { overflow: hidden; overflow-wrap: anywhere; flex: 1; min-height: 0; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: inherit; font-size: 16px; line-height: 1.3; }
-.memo-author { margin-top: auto; font-size: 12px; color: rgba(0,0,0,.62); } /* 4.5:1 or better on all three sticky colors */
+.memo-author { margin-top: auto; font-size: 12px; color: rgba(0,0,0,.62); } /* 4.5:1 or better on every sticky color */
 .card { position: relative; }
 .canvas .card.is-pending { z-index: 4; transition: opacity .14s cubic-bezier(.2, 0, 0, 1); }
 .canvas .card.is-pending.is-aside { opacity: 0; visibility: hidden; transition: opacity .12s cubic-bezier(.4, 0, 1, 1), visibility 0s .12s; }
@@ -311,11 +312,24 @@ aside.right { background: var(--side); border-left: 1px solid #262626; padding: 
 .insp-name { font-size: 13.5px; font-weight: 500; }
 .insp-label { font-size: 11px; color: var(--fg-3); }
 .src { font-size: 11.75px; color: var(--blue); }
+/* A row that turns something of the selected item on and off: the switch is 29 by 16, as the user's reference (2026-12-16). */
+.insp-switch { display: flex; align-items: center; gap: 8px; height: 30px; flex: none; padding: 0; border-radius: 8px; background: none; color: var(--fg); font-size: 12.5px; text-align: left; cursor: pointer; }
+.insp-switch .ic { flex: none; width: 15px; height: 15px; color: var(--fg-2); }
+.insp-switch span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-switch i { flex: none; width: 29px; height: 16px; border-radius: 8px; background: #4A4A4A; transition: background-color .15s; }
+.insp-switch i::after { content: ""; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.insp-switch[aria-checked="true"] i { background: var(--sel); }
+.insp-switch[aria-checked="true"] i::after { transform: translateX(13px); }
+.insp-switch:hover i { filter: brightness(1.12); }
+.insp-switch:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .insp-switch i, .insp-switch i::after { transition: none; } }
 .facts { border-top: 1px solid #2A2A2A; padding-top: 10px; font-size: 11.75px; }
 .facts dt { color: var(--fg-3); }
 
 /* React Flow surface: the canvas colour comes from the tokens, and the attribution stays visible. */
-.canvas .react-flow { background: var(--canvas); }
+.canvas .react-flow { background: var(--board, var(--canvas)); }
+/* React Flow's dots come with a ground of their own on a Mac in dark mode (#141414), over the board's color. */
+.canvas .react-flow__background { background-color: transparent; }
 .canvas-notice { position: absolute; inset: 0; z-index: 4; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--fg-2); pointer-events: none; }
 /* Ingest notices (Skipped…, Couldn't…): a solid panel just above the toolbar (37px tall), readable over cards.
    Only the panel takes the pointer, so hovering it keeps the notice up without blocking the canvas. */
@@ -496,6 +510,13 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .search-field { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 50px; border-bottom: 1px solid var(--sep); color: var(--fg-2); }
 .search-field input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--fg); font: inherit; font-size: 16px; }
 .search-field kbd { font-size: 11px; color: var(--fg-3); border: 1px solid var(--sep); border-radius: 4px; padding: 1px 5px; }
+/* With pages open, what the result looks like is beside the list. */
+.search.has-look { width: min(820px, calc(100vw - 32px)); }
+.search-body { display: flex; }
+.search-body .search-list { flex: 1; min-width: 0; }
+.search-look { flex: none; width: 260px; padding: 12px; border-left: 1px solid var(--sep); max-height: 360px; }
+.search-look img { display: block; width: 100%; max-height: 336px; object-fit: cover; object-position: 50% 0; border-radius: 8px; }
+@media (max-width: 720px) { .search-look { display: none; } }
 .search-list { list-style: none; max-height: 360px; overflow-y: auto; padding: 6px; }
 .search-list li { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; color: var(--fg); font-size: 14px; cursor: pointer; }
 .search-list li.is-active { background: var(--blue-bg); }
@@ -572,9 +593,21 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .dot.c-blue { background: var(--sticky-blue); }
 .dot.c-purple { background: var(--sticky-purple); }
 .dot.c-yellow { background: var(--sticky-yellow); }
+.dot.c-orange { background: var(--sticky-orange); }
+.dot.c-red { background: var(--sticky-red); }
+.dot.c-pink { background: var(--sticky-pink); }
+.dot.c-teal { background: var(--sticky-teal); }
+.dot.c-green { background: var(--sticky-green); }
+.dot.c-gray { background: var(--sticky-gray); }
 .memo { transition: background-color .24s ease-out; }
 .memo.c-purple { background: var(--sticky-purple); }
 .memo.c-yellow { background: var(--sticky-yellow); }
+.memo.c-orange { background: var(--sticky-orange); }
+.memo.c-red { background: var(--sticky-red); }
+.memo.c-pink { background: var(--sticky-pink); }
+.memo.c-teal { background: var(--sticky-teal); }
+.memo.c-green { background: var(--sticky-green); }
+.memo.c-gray { background: var(--sticky-gray); }
 
 /* Destructive menu items are red before they are pressed (user, 2026-12-10). */
 .ly-menu button.is-danger { color: var(--red); }
@@ -608,6 +641,8 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 
 /* Inspector style rows: a color row and segmented choices, each with a sliding thumb. */
 .style-row { display: flex; flex-wrap: wrap; gap: 4px; position: relative; padding: 3px; border-radius: 10px; background: var(--field); }
+/* Nine note colors stay on one line. */
+.style-row:has(> button:nth-of-type(9)) { gap: 1px; }
 .style-row > button { position: relative; z-index: 1; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 .style-row > button .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); transition: transform .12s ease-out; }
 .style-row > button:not(.on):hover .dot { transform: scale(1.14); }
@@ -808,3 +843,17 @@ main[data-tool="select"] .react-flow__node-frame .frame { pointer-events: auto; 
 .keys dd { flex: none; display: flex; gap: 6px; margin: 0; }
 .keys kbd { font-size: 12px; color: var(--fg-2); }
 @media (max-width: 760px) { .keys-cols { columns: 2; } }
+
+/* A board's own color. On a light one, what lies on the board itself is dark; cards, bars and menus keep their look. */
+.board-colors { display: flex; flex-wrap: wrap; gap: 9px; padding: 2px 0 4px; }
+.board-colors button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+.board-colors button[aria-checked="true"] { outline: 2px solid var(--blue); outline-offset: 2px; }
+.board-colors button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.canvas.is-light .react-flow__viewport, .canvas.is-light .arrow-head { --wire: #2B2B2B; }
+.canvas.is-light .card:not(.card-link) > .cap .cap-name, .canvas.is-light .frame-label { color: #4A4A4A; }
+.canvas.is-light .frame { border-color: rgba(0, 0, 0, .3); background: rgba(0, 0, 0, .02); }
+.canvas.is-light .memo.look-text, .canvas.is-light .memo.look-shape { color: var(--ink, #1F1F1F); }
+.canvas.is-light .attribution, .canvas.is-light .react-flow__attribution a { color: #4A4A4A; }
+.canvas.is-light .live { box-shadow: 0 0 0 calc(1px / var(--live-z, 1)) rgba(0, 0, 0, .18); }
+.canvas.is-light .live.is-selected { box-shadow: 0 0 0 calc(1.5px / var(--live-z, 1)) var(--sel); }
+.canvas.is-light .live-bar { --fg: #1F1F1F; --fg-2: #4A4A4A; --row-hover: rgba(0, 0, 0, .08); }

@@ -43,6 +43,8 @@ type Props = {
   pages: React.ReactNode;
   /** The Ideas tab's list. */
   ideas: React.ReactNode;
+  /** The pages open on the boards, above their list. */
+  openPages?: React.ReactNode;
   /** A page is shown in the board's place: the open board's row leads back to it. */
   pageOpen: boolean;
 };
@@ -150,7 +152,7 @@ function BoardNameRow({ initial = "", open = true, placeholder, onSubmit, onDone
   );
 }
 
-export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onKeys, onGraph, graphOpen, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected, tab, onTab, onNewPage, pages, ideas, pageOpen }: Props) {
+export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onKeys, onGraph, graphOpen, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected, tab, onTab, onNewPage, pages, ideas, openPages, pageOpen }: Props) {
   const parents = useMemo(() => new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : []))), [rows]);
   const view = useMemo(
     () => visibleRows(rows, collapsed, selectedIds, prevSelected.current),
@@ -207,6 +209,7 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
       {tab === "ideas" && <div className="pt-scroll">{ideas}</div>}
       {tab === "boards" && (
       <div className="tree">
+        {openPages}
         <div className="side-h">Boards</div>
         {boards.map((b) => {
           const open = boardRowState(b.id, openId) === "open";

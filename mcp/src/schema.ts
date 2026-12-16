@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { accessOf } from "../../src/store/wiki.js";
+import { MEMO_COLORS } from "../../src/board/types.js";
 
 // What the write tools take. Strict: an unknown key (verdict, reason, a comment) is an error, never ignored.
 
@@ -35,7 +36,7 @@ const place = {
   side: z.enum(["right", "left", "above", "below"]).optional().describe("Which side of `beside`; right if omitted"),
   frame: id.optional().describe("Id or ref of the frame to put this in"),
 };
-const note = z.strictObject({ type: z.literal("note"), text: words.min(1), color: z.enum(["blue", "purple", "yellow"]).optional(), w: side.optional(), h: side.optional(), ...place }).describe("A sticky note");
+const note = z.strictObject({ type: z.literal("note"), text: words.min(1), color: z.enum(MEMO_COLORS).optional(), w: side.optional(), h: side.optional(), ...place }).describe("A sticky note");
 const text = z.strictObject({ type: z.literal("text"), text: words.min(1), color: z.enum(INKS).optional(), size: z.enum(SIZES).optional(), w: side.optional(), h: side.optional(), ...place }).describe("Plain text on the canvas, such as a heading");
 const shape = z.strictObject({ type: z.literal("shape"), text: words, color: z.enum(INKS).optional(), line: z.enum(LINES).optional(), w: side.optional(), h: side.optional(), ...place }).describe("An outlined box with text");
 const frame = z.strictObject({ type: z.literal("frame"), title: z.string().min(1).max(200), w: side.optional(), h: side.optional(), ...place }).describe("A titled area that holds other items. Without w and h it grows around the items of this call that name it as their `frame`");
@@ -60,7 +61,7 @@ export const updateItem = z.strictObject({
   y: coord.optional().describe("New top edge on the canvas"),
   w: side.optional(),
   h: side.optional().describe("Not for a card: its height follows from w"),
-  color: z.enum(INKS).optional().describe("A note takes blue, purple or yellow"),
+  color: z.enum([...INKS, "pink", "teal"]).optional().describe(`A note takes ${MEMO_COLORS.join(", ")}; anything else takes ${INKS.join(", ")}`),
   textSize: z.enum(SIZES).optional(),
   line: z.enum(LINES).optional().describe("Line weight of a shape or pen stroke"),
   frame: id.nullable().optional().describe("Frame id to move it into; null takes it out of its frame"),

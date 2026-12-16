@@ -57,7 +57,9 @@ export function useUndoSteps(opts: Opts) {
     const prev = history.current.cur;
     const merge = prev && prev.value.edges.length === edges.length ? changeKind(prev.value.nodes, nodes) : undefined;
     // A new card fitting itself to its picture (data.fit goes away) is the app's doing, not a step.
-    const passive = merge !== undefined && merge.includes("data.fit");
+    // One that is told to fit (a living page turned into its picture) was the user's.
+    const fits = (ns: BoardNode[]) => new Set(ns.flatMap((n) => (n.type === "media" && n.data.fit ? [n.id] : [])));
+    const passive = merge !== undefined && merge.includes("data.fit") && [...fits(nodes)].every((id) => fits(prev!.value.nodes).has(id));
     const key = savedText(nodes, edges);
     history.current = record(history.current, { value: { nodes, edges }, key, merge, passive }, performance.now());
     if (prev && prev.key !== key) now.current.onBoardEdited();

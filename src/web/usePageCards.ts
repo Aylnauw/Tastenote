@@ -6,6 +6,7 @@ import type { Cards } from "../store/sync";
 import type { BoardNode, MediaData } from "../board/types";
 import type { BoardFs } from "../store/fs";
 import { isHttpUrl } from "../ingest/rules";
+import { isLivePage } from "../live/live";
 import { webHost } from "./host";
 import { withTitle, withTitleLine } from "./pageCard";
 
@@ -51,7 +52,7 @@ export function usePageCards(fs: BoardFs | null, board: string, nodes: BoardNode
     const host = webHost();
     if (!host || !fs) return;
     for (const n of nodes) {
-      if (n.type !== "media" || n.data.kind !== "Link") continue;
+      if (n.type !== "media" || n.data.kind !== "Link" || isLivePage(n.data)) continue;
       const { file, source, fetch, src, missing } = n.data;
       if (!source || !isHttpUrl(source) || busy.current.has(file)) continue;
       if (!fetch && (src || missing || tried.has(`${board}/${file}`))) continue;

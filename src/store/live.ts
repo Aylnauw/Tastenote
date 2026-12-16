@@ -102,10 +102,11 @@ function patch(cur: BoardNode, next: BoardNode): BoardNode {
   if (out.measured && next.width !== undefined && next.height !== undefined) out.measured = { width: next.width, height: next.height };
   if (cur.type === "media" && next.type === "media" && out.type === "media") {
     if (cur.data.file !== next.data.file) return { ...out, data: next.data };
-    const { thumb: _t, frame: _f, claude: _c, ...data } = cur.data;
+    const { thumb: _t, frame: _f, live: _l, claude: _c, ...data } = cur.data;
     if (data.tw !== next.data.tw || data.ar !== next.data.ar) delete data.fit;
     out.data = { ...data, tw: next.data.tw, ar: next.data.ar };
     if (next.data.frame) out.data.frame = next.data.frame;
+    if (next.data.live) out.data.live = true;
     if (next.data.claude) out.data.claude = next.data.claude;
     if (next.data.thumb) out.data.thumb = next.data.thumb;
     if (cur.data.thumb !== next.data.thumb) out.data.src = next.data.src;

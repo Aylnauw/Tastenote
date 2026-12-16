@@ -45,6 +45,8 @@ import { StillContext, stillHost } from "../video/stills";
 import { useSaveFrame } from "../video/useSaveFrame";
 import { useVideoInfo } from "../video/useVideoInfo";
 import { webHost } from "../web/host";
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { SavedContext } from "../web/saved";
 import { usePageCards } from "../web/usePageCards";
 import { useWebPanel } from "../web/useWebPanel";
@@ -59,7 +61,7 @@ import { PagePanel } from "../wiki/PagePanel";
 import { PagePicker } from "../wiki/PagePicker";
 import { PageTree } from "../wiki/PageTree";
 import { PageView } from "../wiki/PageView";
-import type { RefLooks } from "../wiki/refs";
+import type { RefChoice, RefLooks } from "../wiki/refs";
 import { useConnect } from "../wiki/useConnect";
 import { useIdeas } from "../wiki/useIdeas";
 import { usePageActions } from "../wiki/usePageActions";
@@ -67,6 +69,7 @@ import { usePageHistory } from "../wiki/usePageHistory";
 import type { NotesUi } from "../wiki/useWiki";
 
 import { BoardGrid } from "./BoardGrid";
+import { CANVAS, isLight, useBoardColor } from "./boardColor";
 import { chromePadding } from "./chromePadding";
 import { ItemChange, RecentChanges } from "./ClaudeChanges";
 import { focusIsFree, focusNode, focusSelectedNode, focusSoon, motion, onFrames } from "./dom";
@@ -90,6 +93,17 @@ import { FIT_INSETS, fitViewport } from "./model/viewport";
 import { DropContext, ToolContext } from "./nodes/Handles";
 import { inkPath } from "./nodes/InkNode";
 import { edgeTypes, nodeTypes } from "./nodeTypes";
+import { canLive, isLivePage, keyOf, liveHost, pageSize, SCREENS, type ScreenName } from "../live/live";
+import { type LiveActions, LiveContext } from "../live/LiveNode";
+import { LivePages } from "../live/LivePages";
+import { OpenPages } from "../live/OpenPages";
+import { ChromeLogins } from "../web/ChromeLogins";
+import { samePage } from "../web/address";
+import { chromeHost, onSite } from "../web/chrome";
+import { type OpenPage, openPages, searchOpen } from "../live/opened";
+import { liveStore, useLive } from "../live/store";
+import { pageFromLink, setLive, sizeLive, withTitle } from "../web/pageCard";
+import { onCard } from "../web/usePageCards";
 import { type BoardNote, Notices, SaidNote } from "./Notices";
 import { OldBoard } from "./OldBoard";
 import { dockWidth, LEFT_W, READ_W, RIGHT_W, webPanelWidth } from "./panelSizes";
@@ -343,7 +357,9 @@ export function Board(props: Props) {
   const selectedSource = oneMedia?.data.source || undefined;
   /** A web page whose media could be saved. */
   const selectedPage = oneMedia?.data.kind === "Link" && selectedSource && isHttpUrl(selectedSource) && mediaHost() ? oneMedia.id : null;
-  const takesPin = !!oneMedia && oneMedia.data.kind !== "Audio" && !oneMedia.data.copying;
+  /** The one selected card is a living page: its own bar stands in for the selection bar. */
+  const livePage = oneMedia && isLivePage(oneMedia.data) ? oneMedia.id : null;
+  const takesPin = !!oneMedia && !livePage && oneMedia.data.kind !== "Audio" && !oneMedia.data.copying;
   /** Set only when every selected node is a sticky memo: their color. */
   const barMemoColor = useMemo<MemoColor | "mixed" | undefined>(() => {
     if (picked.length === 0 || picked.some((n) => n.type !== "memo" || n.data.look)) return undefined;
@@ -731,6 +747,40 @@ export function Board(props: Props) {
     });
   };
 
+  // ---- open pages of every board ----
+
+  const [elsewhere, setElsewhere] = useState<RefChoice[]>([]);
+  useEffect(() => {
+    if (!cards || !liveHost()) return;
+    let live = true;
+    void cards.all().then((c) => live && setElsewhere(c), (e: unknown) => console.error("could not read the other boards", e));
+    const stop = cards.on(() => setElsewhere(cards.known()));
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [cards]);
+  const pagesNow = useLive((s) => s.pages);
+  const opened = useMemo(() => (viewing ? [] : openPages(board.name, nodes, elsewhere, pagesNow)), [viewing, board.name, nodes, elsewhere, pagesNow]);
+  // ---- logins from Chrome ----
+
+  const [logins, setLogins] = useState(false);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listening = listen("menu-chrome", () => setLogins(true));
+    return () => void listening.then((stop) => stop());
+  }, []);
+  const links = useMemo(() => (logins ? [...nodes.flatMap((n) => (n.type === "media" && n.data.source ? [n.data.source] : [])), ...elsewhere.flatMap((c) => c.card.source ?? [])] : []), [logins, nodes, elsewhere]);
+  /** The pages of `sites` that are open load again, signed in. A page asleep does so when it wakes. */
+  const reloadSites = (sites: string[]) => {
+    const there = (url: string | undefined) => !!url && sites.some((s) => onSite(url, s));
+    const { awake, pages } = liveStore.get();
+    for (const id of awake) if (there(pages[id]?.url)) liveHost()?.tell({ t: "go", id, action: "reload" });
+    const panel = web.shown ? webHost() : null;
+    void panel?.state().then((s) => (there(s?.url) ? panel.go("reload") : undefined)).catch((e: unknown) => console.error("could not reload the panel", e));
+  };
+  const pickOpen = (p: OpenPage) => onSearchPick(searchOpen("", [p])[0]);
+
   // ---- pages of the wiki ----
 
   // A new page goes where the open one is, unless the user picks another folder.
@@ -928,12 +978,90 @@ export function Board(props: Props) {
     ];
   };
   const contextItems = (): MenuItem[] => [
-    ...(selectedSource ? [{ label: "Open source link", onSelect: () => openInBrowser(selectedSource) }] : []),
+    ...pageItems(),
+    ...(selectedSource && !livePage ? [{ label: "Open source link", onSelect: () => openInBrowser(selectedSource) }] : []),
     ...(selectedPage ? [{ label: "Save media…", onSelect: () => media.askFromCard(selectedPage) }] : []),
     ...(onComment ? [{ label: "Comment", onSelect: onComment }] : []),
     "sep",
     ...moreItems(),
   ];
+
+  // ---- the color of the board, living pages ----
+
+  const [color, setColor] = useBoardColor(fs, board.name, ingest.show);
+
+  const [fullPage, setFullPage] = useState<string | null>(null);
+  useEffect(() => {
+    if (fullPage && fullPage !== livePage) setFullPage(null);
+  }, [fullPage, livePage]);
+  /** The panel opens the page a living card shows; with nothing followed in it, that is the card's own. */
+  const panelOf = useRef((_id: string) => {});
+  panelOf.current = (id) => {
+    const at = liveStore.get().pages[keyOf(board.name, id)];
+    const n = latest.current.nodes.find((x) => x.id === id);
+    const own = n?.type === "media" && !!n.data.source && !!at && samePage(at.url, n.data.source);
+    web.open(id, "page", at?.canBack && !own ? at.url : undefined);
+  };
+  const liveActions = useMemo<LiveActions>(() => ({
+    board: board.name,
+    menu(id, at) {
+      select(id);
+      setCtxAt(at);
+    },
+    full(id) {
+      if (id) select(id);
+      setFullPage(id);
+    },
+    panel: (id) => panelOf.current(id),
+  }), [board.name, select]);
+  const takenNames = () => new Set([...mediaFiles(latest.current.nodes), ...looseFiles.map((i) => i.file)]);
+  const linkOut: React.ComponentProps<typeof LivePages>["onLink"] = (from, url, at, size) => {
+    const r = pageFromLink(latest.current.nodes, latest.current.edges, from, url, at, size, takenNames());
+    if (!r) return;
+    setNodes(r.nodes);
+    setEdges(r.edges);
+  };
+  const pageLoaded = (id: string, title: string) => {
+    const n = latest.current.nodes.find((x) => x.id === id);
+    if (n?.type !== "media" || !fs || !isLivePage(n.data)) return;
+    const { file } = n.data;
+    applyOutside(onCard(file, (d) => withTitle(d, title)), null);
+    if (n.data.src) return;
+    liveHost()!.picture(keyOf(board.name, id), board.name, file).then(
+      () => applyOutside(onCard(file, (d) => (d.src ? d : { ...d, src: `${fs.fileUrl(`${board.name}/.thumbs/${file}.png`)}?v=${Date.now()}` })), null),
+      (e: unknown) => console.error("could not picture the page", e),
+    );
+  };
+  const liveSwitch = oneMedia && canLive(oneMedia.data) && liveHost()
+    ? {
+        on: !!livePage,
+        set: (on: boolean) => setNodes((ns) => setLive(ns, oneMedia.id, on ? pageSize(oneMedia.data.source!) : null)),
+        size: (s: ScreenName) => {
+          const next = sizeLive(latest.current.nodes, oneMedia.id, SCREENS[s]);
+          setNodes(next);
+          // As the card was measured before: its new size is the screen's.
+          const at = { ...nodeRect(next, oneMedia.id), ...SCREENS[s] };
+          showBoth(at, at, rightWidth);
+        },
+      }
+    : undefined;
+  /** What only a web page's card can do, living or not. */
+  const pageItems = (): MenuItem[] => {
+    if (!oneMedia || !canLive(oneMedia.data) || !liveHost()) return [];
+    const { id, data } = oneMedia;
+    if (!livePage) return [{ label: "Open on the board", onSelect: () => setNodes((ns) => setLive(ns, id, pageSize(data.source!))) }];
+    const at = liveStore.get().pages[keyOf(board.name, id)]?.url || data.source!;
+    return [
+      { label: "Fill the window", onSelect: () => setFullPage(id) },
+      { label: "Reload", onSelect: () => liveHost()?.tell({ t: "go", id: keyOf(board.name, id), action: "reload" }) },
+      { label: "Copy link", onSelect: () => void copyText(at) },
+      { label: "Open in browser", onSelect: () => openInBrowser(at) },
+      { label: "Open in the side panel", onSelect: () => panelOf.current(id) },
+      { label: "Show as a picture", onSelect: () => setNodes((ns) => setLive(ns, id, null)) },
+      ...(chromeHost() ? [{ label: "Import logins from Chrome…", onSelect: () => setLogins(true) }] : []),
+      "sep",
+    ];
+  };
 
   const [keysShown, setKeysShown] = useState(false);
   const closeKeys = useCallback(() => setKeysShown(false), []);
@@ -1108,7 +1236,7 @@ export function Board(props: Props) {
       );
     }
     if (viewing) return <RightPanel view={oldView} onStyle={onStyle} claude={null} pages={null} pins={pinList(oldView)} />;
-    return <RightPanel view={view} onStyle={onStyle} arrows={arrowControls} claude={claudeView} pages={connections} pins={pinList(view)} />;
+    return <RightPanel view={view} onStyle={onStyle} arrows={arrowControls} claude={claudeView} pages={connections} color={fs ? { is: color, set: setColor } : undefined} live={liveSwitch} pins={pinList(view)} />;
   };
 
   return (
@@ -1144,9 +1272,10 @@ export function Board(props: Props) {
       )}
       {web.shown && (
         <WebPanel
-          key={web.shown.id}
+          key={`${web.shown.id} ${web.shown.url}`}
           host={webHost()!}
           url={web.shown.url}
+          moved={web.shown.moved}
           tab={web.shown.tab}
           asked={web.shown.asked}
           width={web.width}
@@ -1154,8 +1283,10 @@ export function Board(props: Props) {
           actions={web.actions(web.shown)}
           onPage={web.onPage(web.shown)}
           onClose={web.close}
+          onLogins={chromeHost() ? () => setLogins(true) : undefined}
         />
       )}
+      {logins && chromeHost() && <ChromeLogins host={chromeHost()!} links={links} onCopied={reloadSites} onClose={() => setLogins(false)} />}
       {adding && notes.wiki.index && (
         <PagePicker
           wiki={notes.wiki}
@@ -1192,12 +1323,13 @@ export function Board(props: Props) {
           onColor={askLooks}
           ideas={ideas?.list}
           cards={cards}
+          open={opened}
         />
       )}
       {keysShown && <ShortcutsDialog onClose={closeKeys} />}
       <div className={bodyClass} style={bodyStyle}>
         {mediaQueue() && <Downloads queue={mediaQueue()!} />}
-        <main ref={canvasEl} className={canvasClass} data-tool={ui.tool} inert={cover !== null || graph} tabIndex={-1} {...draw.handlers}>
+        <main ref={canvasEl} className={isLight(color) ? `${canvasClass} is-light` : canvasClass} style={color === CANVAS ? undefined : ({ "--board": color, "--grid": isLight(color) ? "rgba(0, 0, 0, .2)" : "rgba(255, 255, 255, .2)" } as CSSProperties)} data-tool={ui.tool} inert={cover !== null || graph} tabIndex={-1} {...draw.handlers}>
           <EdgeDefs />
           <ToolContext.Provider value={ui.tool}>
           <DropContext.Provider value={drag.dropId}>
@@ -1206,6 +1338,7 @@ export function Board(props: Props) {
           <PinContext.Provider value={pins}>
           <StillContext.Provider value={stillHost() && !viewing ? saveFrame : null}>
           <SavedContext.Provider value={web.saved}>
+          <LiveContext.Provider value={liveActions}>
           <ReactFlow
             nodes={flowNodes}
             edges={flowEdges}
@@ -1229,7 +1362,7 @@ export function Board(props: Props) {
             multiSelectionKeyCode={["Shift", "Meta", "Control"]}
             selectionKeyCode="Shift"
             onNodeClick={onNodeClick}
-            onNodeDoubleClick={(_, n) => web.open(n.id)}
+            onNodeDoubleClick={(_, n) => !(n.type === "media" && isLivePage(n.data)) && web.open(n.id)}
             onNodeContextMenu={onNodeContextMenu}
             onEdgeContextMenu={onEdgeContextMenu}
             onNodeDragStart={drag.onNodeDragStart}
@@ -1248,8 +1381,21 @@ export function Board(props: Props) {
             zoomOnScroll={false}
           >
             <BoardGrid />
+            {liveHost() && !viewing && (
+              <LivePages
+                board={board.name}
+                nodes={nodes}
+                using={ui.tool === "select"}
+                off={cover !== null || graph}
+                color={color}
+                full={livePage ? fullPage : null}
+                onFull={setFullPage}
+                onLoaded={pageLoaded}
+                onLink={linkOut}
+              />
+            )}
             <SelectionBar
-              nodeIds={ctxAt || (ui.tool !== "select" && ui.tool !== "hand") ? [] : selectedNodeIds}
+              nodeIds={ctxAt || livePage || (ui.tool !== "select" && ui.tool !== "hand") ? [] : selectedNodeIds}
               source={selectedSource}
               onOpenSource={openInBrowser}
               onSaveMedia={selectedPage ? () => media.askFromCard(selectedPage) : undefined}
@@ -1268,6 +1414,7 @@ export function Board(props: Props) {
           </ReactFlow>
           {ctxAt && picked.length === 0 && edges.some((x) => x.selected) && <PopMenu anchor={ctxAt} label="Arrow actions" onClose={closeCtx} items={[deleteItem]} />}
           {ctxAt && picked.length > 0 && <PopMenu anchor={ctxAt} label="Item actions" onClose={closeCtx} items={contextItems()} />}
+          </LiveContext.Provider>
           </SavedContext.Provider>
           </StillContext.Provider>
           </PinContext.Provider>
@@ -1384,6 +1531,7 @@ export function Board(props: Props) {
             onTab={notes.setTab}
             onNewPage={notes.wiki.index ? () => makePage("") : null}
             pageOpen={cover !== null}
+            openPages={<OpenPages pages={opened} selected={selectedIds} onPick={pickOpen} />}
             ideas={ideasPanel}
             pages={pageTree}
           />

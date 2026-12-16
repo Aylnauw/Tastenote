@@ -8,6 +8,8 @@ import { saveFrameFit, StillContext } from "../../video/stills";
 import { Scrub, VideoLayer } from "../../video/VideoLayer";
 import { siteOf } from "../../web/address";
 import { titleOf } from "../../web/pageCard";
+import { isLivePage } from "../../live/live";
+import { LiveNode } from "../../live/LiveNode";
 import { playerOf } from "../../web/sites";
 import { SavedContext } from "../../web/saved";
 import { ClaudeBadge } from "../ClaudeMark";
@@ -23,7 +25,11 @@ import { Handles, ToolContext, useShowHandles } from "./Handles";
 
 const CORNERS: Corner[] = ["tl", "tr", "bl", "br"];
 
-export function MediaNode({ id, data, selected }: NodeProps<Node<MediaData, "media">>) {
+export function MediaNode(props: NodeProps<Node<MediaData, "media">>) {
+  return isLivePage(props.data) ? <LiveNode {...props} /> : <MediaCard {...props} />;
+}
+
+function MediaCard({ id, data, selected }: NodeProps<Node<MediaData, "media">>) {
   const [failed, setFailed] = useState(false);
   const { w, h } = thumbSize(data);
   // A YouTube card plays where it is. Its site is asked for nothing until Play is pressed.

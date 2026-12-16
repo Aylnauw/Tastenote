@@ -6,6 +6,9 @@ export type BarAlign = "start" | "center" | "end";
 
 /** Selection bar: fixed 180×34 screen size, its bottom 36px above the selection (NodeToolbar offset). */
 export const BAR = { w: 180, h: 34, gap: 36 };
+/** The bar of a sticky note is wider: it holds the colors. */
+export const MEMO_BAR_W = 340;
+
 /** Bars and bubbles stay this far inside the canvas edge. */
 export const EDGE_MARGIN = 16;
 
@@ -18,16 +21,16 @@ export function overlaps(a: Rect, b: Rect): boolean {
 }
 
 /** Centre the bar over the selection unless that pushes it past a canvas side edge. */
-export function barAlign(sel: Rect, canvasW: number, margin = EDGE_MARGIN): BarAlign {
+export function barAlign(sel: Rect, canvasW: number, margin = EDGE_MARGIN, w = BAR.w): BarAlign {
   const cx = sel.x + sel.w / 2;
-  if (cx + BAR.w / 2 > canvasW - margin) return "end";
-  if (cx - BAR.w / 2 < margin) return "start";
+  if (cx + w / 2 > canvasW - margin) return "end";
+  if (cx - w / 2 < margin) return "start";
   return "center";
 }
 
-export function barRect(sel: Rect, align: BarAlign): Rect {
-  const x = align === "start" ? sel.x : align === "end" ? sel.x + sel.w - BAR.w : sel.x + sel.w / 2 - BAR.w / 2;
-  return { x, y: sel.y - BAR.gap - BAR.h, w: BAR.w, h: BAR.h };
+export function barRect(sel: Rect, align: BarAlign, w = BAR.w): Rect {
+  const x = align === "start" ? sel.x : align === "end" ? sel.x + sel.w - w : sel.x + sel.w / 2 - w / 2;
+  return { x, y: sel.y - BAR.gap - BAR.h, w, h: BAR.h };
 }
 
 /** True when the selection or its bar would sit under a floating widget (all rects in canvas screen px). */
@@ -44,8 +47,8 @@ export function bubbleFlips(pinRight: number, bubbleW: number, gap: number, canv
 }
 
 /** Below the selection instead: same gap. */
-export function barRectBelow(sel: Rect, align: BarAlign): Rect {
-  const above = barRect(sel, align);
+export function barRectBelow(sel: Rect, align: BarAlign, w = BAR.w): Rect {
+  const above = barRect(sel, align, w);
   return { ...above, y: sel.y + sel.h + BAR.gap };
 }
 
@@ -53,10 +56,10 @@ export function barRectBelow(sel: Rect, align: BarAlign): Rect {
  * The bar sits above the selection unless that covers another card (or leaves the canvas top) and
  * below is clear; then it flips under it. All rects in canvas screen px.
  */
-export function barSide(sel: Rect, others: Rect[], canvasW: number, canvasH: number, margin = EDGE_MARGIN, chrome: Rect[] = []): "top" | "bottom" {
-  const align = barAlign(sel, canvasW, margin);
-  const up = barRect(sel, align);
-  const down = barRectBelow(sel, align);
+export function barSide(sel: Rect, others: Rect[], canvasW: number, canvasH: number, margin = EDGE_MARGIN, chrome: Rect[] = [], w = BAR.w): "top" | "bottom" {
+  const align = barAlign(sel, canvasW, margin, w);
+  const up = barRect(sel, align, w);
+  const down = barRectBelow(sel, align, w);
   // Off the canvas or under the toolbar, a panel or the zoom chip, the bar cannot be used at all;
   // covering another card is the lesser cost.
   const upOff = up.y < margin || chrome.some((c) => overlaps(up, c));

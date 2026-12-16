@@ -40,6 +40,8 @@ export type PanelActions = {
 type Props = {
   host: WebHost;
   url: string;
+  /** `url` is not the card's own page but one it was browsed on to. */
+  moved: boolean;
   width: number;
   /** The saved text of the card's page; null when none has been saved. */
   text: string | null;
@@ -50,9 +52,11 @@ type Props = {
   /** The page shown, each time it changes and has finished loading. */
   onPage?(page: PageState): void;
   onClose(): void;
+  /** Opens the window that copies logins from Chrome. Absent where there is no Chrome to read. */
+  onLogins?(): void;
 };
 
-export function WebPanel({ host, url, width, text, tab: first = "page", asked = 0, actions, onPage, onClose }: Props) {
+export function WebPanel({ host, url, moved, width, text, tab: first = "page", asked = 0, actions, onPage, onClose, onLogins }: Props) {
   const view = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState<PageState | null>(null);
   const [tab, setTab] = useState(first);
@@ -83,7 +87,7 @@ export function WebPanel({ host, url, width, text, tab: first = "page", asked = 
       stop();
       void host.close();
     };
-    // One view per panel: another card is another panel (Board keys it by the card).
+    // One view per panel: another card or address is another panel (Board keys it by both).
   }, [host]);
 
   // What the page says about itself; asked for, since a page can change without loading.
@@ -169,7 +173,7 @@ export function WebPanel({ host, url, width, text, tab: first = "page", asked = 
   }
   const title = page?.title || "";
   const ready = !!page && !page.failed && !!page.url;
-  const now: ShownPage = { url: shown, title, moved: !!page?.canBack };
+  const now: ShownPage = { url: shown, title, moved: moved || !!page?.canBack };
   const save = (what: "pdf" | "text") => {
     if (saving) return;
     setSaving(what);
@@ -220,11 +224,11 @@ export function WebPanel({ host, url, width, text, tab: first = "page", asked = 
             </div>
           ) : still && <img className="wp-still" src={still} alt="" />}
       </div>
-      {menu && <PopMenu anchor={menu} align="right" label="Page actions" onClose={() => setMenu(null)} items={[{ label: "Add pages I open", checked: actions.follow, onSelect: () => actions.setFollow(!actions.follow) }, "sep", { label: "Clear browsing data…", danger: true, onSelect: () => setClearing(true) }]} />}
+      {menu && <PopMenu anchor={menu} align="right" label="Page actions" onClose={() => setMenu(null)} items={[{ label: "Add pages I open", checked: actions.follow, onSelect: () => actions.setFollow(!actions.follow) }, "sep", ...(onLogins ? [{ label: "Import logins from Chrome…", onSelect: onLogins }] : []), { label: "Clear browsing data…", danger: true, onSelect: () => setClearing(true) }]} />}
       {clearing && (
         <ConfirmDialog
           title="Clear browsing data?"
-          body="You are signed out of every site in this panel, and the data sites stored here is removed. Safari and Chrome are not touched."
+          body="You are signed out of every site in Tastenote, here and on the boards, and the data sites stored here is removed. Safari and Chrome are not touched."
           confirmLabel="Clear"
           onCancel={() => setClearing(false)}
           onConfirm={async () => {

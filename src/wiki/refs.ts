@@ -61,6 +61,11 @@ export class RefLooks {
     return names.flatMap((board) => [...(this.boards.get(nfc(board))?.look?.values() ?? [])].map((card) => ({ board, card })));
   }
 
+  /** The cards of the boards read so far; reads nothing. */
+  known(): RefChoice[] {
+    return [...this.boards].flatMap(([board, b]) => [...(b.look?.values() ?? [])].map((card) => ({ board, card })));
+  }
+
   /** Reads a board; asked again while it is being read, it goes once more and both wait for the end. */
   private read(key: string): Promise<void> {
     const b = this.boards.get(key) ?? { look: undefined, reading: null, again: false };

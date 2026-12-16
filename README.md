@@ -28,10 +28,10 @@ A macOS app for collecting motion-design references on an infinite canvas. You p
 
 Download the `.dmg` from [Releases](../../releases). It is built for Apple silicon.
 
-The app is not signed with an Apple Developer ID. On first launch, macOS blocks it. To open it:
+The app is not signed with an Apple Developer ID. On first launch, macOS says it could not verify the app. To open it:
 
-- Control-click the app and choose Open, or
-- allow it in System Settings → Privacy & Security.
+1. Choose Done, not Move to Trash.
+2. In System Settings → Privacy & Security, scroll down and choose Open Anyway next to Tastenote.
 
 The MCP server runs on Node.js, which must be installed separately.
 

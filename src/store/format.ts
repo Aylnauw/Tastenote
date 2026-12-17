@@ -28,6 +28,7 @@ export type FileMedia = FileBase & {
   ar: number;
   frame?: string;
   live?: true;
+  whole?: true;
 };
 export type FileNode =
   | FileMedia
@@ -124,6 +125,7 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
         if (d.thumb) f.thumb = d.thumb;
         if (d.frame) f.frame = d.frame;
         if (d.live) f.live = true;
+        if (d.live && d.whole) f.whole = true;
         out.push(f);
         const name = mdName(d);
         // Two cards on one original share its md: the first card that changed it since it was read speaks for it, else the first.
@@ -329,6 +331,7 @@ function readNode(raw: unknown, card: Card): BoardNode | null {
       d.ar = num(raw.ar, d.ar);
       if (typeof raw.frame === "string" && raw.frame !== "") d.frame = raw.frame;
       if (raw.live === true && d.kind === "Link") d.live = true;
+      if (d.live && raw.whole === true) d.whole = true;
       return { ...base, type: "media", data: d };
     }
     case "memo": {

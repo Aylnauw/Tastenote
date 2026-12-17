@@ -5,7 +5,7 @@ import { Icon, type IconName } from "../board/icons";
 import type { BoardNode, MediaData } from "../board/types";
 import { siteOf } from "../web/address";
 import { titleOf } from "../web/pageCard";
-import { liveHost, keyOf, MIN_H, MIN_W } from "./live";
+import { liveHost, keyOf, MIN_H, MIN_W, shownOf } from "./live";
 import { useLive } from "./store";
 
 /** What a page's card asks of the board. */
@@ -25,13 +25,13 @@ export const LiveButton = ({ icon, label, off, onClick }: { icon: IconName; labe
 export function LiveNode({ id, data, selected }: NodeProps<Node<MediaData, "media">>) {
   const { setNodes, getNode, getZoom } = useReactFlow<BoardNode>();
   const act = useContext(LiveContext);
-  const key = keyOf(act?.board ?? "", id);
+  const key = keyOf(act?.board ?? "", id, data);
   const page = useLive((s) => s.pages[key]);
   const awake = useLive((s) => s.awake.has(key));
   const [w, h] = [data.tw, Math.round(data.tw * data.ar)];
   const roomy = useViewportStore((s) => w * s.transform[2] >= ROOM);
-  const url = page?.url || data.source || "";
-  const site = siteOf(url);
+  const shown = shownOf(data);
+  const site = siteOf((!shown.video && page?.url) || data.source || "");
   const go = (action: string) => liveHost()?.tell({ t: "go", id: key, action });
   const resize = (e: React.PointerEvent<HTMLSpanElement>) => {
     if (!getNode(id) || e.button !== 0) return;
@@ -40,8 +40,14 @@ export function LiveNode({ id, data, selected }: NodeProps<Node<MediaData, "medi
     el.setPointerCapture(e.pointerId);
     const [x0, y0, zoom] = [e.clientX, e.clientY, getZoom()];
     const to = (ev: PointerEvent, resizing: boolean) => {
-      const tw = Math.max(MIN_W, Math.round(w + (ev.clientX - x0) / zoom));
-      const th = Math.max(MIN_H, Math.round(h + (ev.clientY - y0) / zoom));
+      let tw = Math.max(MIN_W, Math.round(w + (ev.clientX - x0) / zoom));
+      let th = Math.max(MIN_H, Math.round(h + (ev.clientY - y0) / zoom));
+      // A video keeps its shape, or it would lie between black bars.
+      if (shown.video) {
+        const [dx, dy] = [(ev.clientX - x0) / zoom, (ev.clientY - y0) / zoom / data.ar];
+        tw = Math.max(MIN_W, Math.round(w + (Math.abs(dx) > Math.abs(dy) ? dx : dy)));
+        th = tw * data.ar;
+      }
       // `resizing` makes the whole drag one step of ⌘Z.
       setNodes((ns) => ns.map((n) => (n.id === id && n.type === "media" ? { ...n, resizing, data: { ...n.data, tw, ar: th / tw } } : n)));
     };
@@ -78,7 +84,7 @@ export function LiveNode({ id, data, selected }: NodeProps<Node<MediaData, "medi
         <div className="live-none" role="status">
           <b>Couldn't load this page</b>
           <p>{failed}</p>
-          <button type="button" className="nodrag nopan" onClick={() => go(url)}>Try again</button>
+          <button type="button" className="nodrag nopan" onClick={() => go(page?.url || shown.url)}>Try again</button>
         </div>
       ) : !awake && (data.src ? <img className="live-still" src={data.src} alt="" draggable={false} /> : <div className="live-none"><p>{site}</p></div>)}
       {selected && <span className="live-grip nodrag nopan" onPointerDown={resize} />}

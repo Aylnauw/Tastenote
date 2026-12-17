@@ -7,9 +7,10 @@ import { isHttpUrl } from "../ingest/rules";
 import { ancestorIds } from "../board/model/frames";
 import type { BoardNode, MediaData } from "../board/types";
 import type { PageState, Rect } from "../web/host";
+import { videoOf } from "../web/sites";
 
-/** `id`: the board and the card, since a page keeps its place while another board is open. */
-export type Spot = { id: string; url: string; at: Rect; hidden?: boolean; /** It fills the window: no round corners. */ full?: boolean };
+/** `id`: the page's key (`keyOf`); `node`: its card; `video`: a video alone, `only` when that takes hiding the rest of its page. */
+export type Spot = { id: string; node: string; url: string; at: Rect; video?: true; only?: true; hidden?: boolean; /** It fills the window: no round corners. */ full?: boolean };
 export type Message =
   | { t: "view"; at: Rect; x: number; y: number; z: number }
   | { t: "pages"; list: Spot[] }
@@ -54,12 +55,24 @@ export function liveHost(): LiveHost | null {
 export const canLive = (d: MediaData) => d.kind === "Link" && !d.copying && !!d.source && isHttpUrl(d.source);
 export const isLivePage = (d: MediaData) => !!d.live && canLive(d) && liveHost() !== null;
 
-export const keyOf = (board: string, node: string) => `${board}/${node}`;
+/** The address a living card loads: a video's is its player, unless the card shows the whole page. */
+export function shownOf(d: Pick<MediaData, "source" | "whole">): { url: string; video?: true; only?: true } {
+  const v = d.source && !d.whole ? videoOf(d.source) : null;
+  return v ? { url: v.url, video: true, ...(v.only ? { only: true } : {}) } : { url: d.source ?? "" };
+}
+
+/**
+ * What a page is kept under: the board, since it keeps its place while another board is open, the card,
+ * and the address, since a new card may take the id of one that was deleted.
+ */
+export const keyOf = (board: string, node: string, d: Pick<MediaData, "source" | "whole">) => `${board}/${node} ${shownOf(d).url}`;
 
 const PAGE = { w: 460, h: 760 };
 const WIDE = { w: 900, h: 620 };
-/** How big a page opens: narrow, as sites show on a phone; a video's page wide. */
-export function pageSize(url: string): { w: number; h: number } {
+/** How big a page opens: narrow, as sites show on a phone; a video site's wide; a video in its own shape, or its `whole` page. */
+export function pageSize(url: string, whole = false): { w: number; h: number } {
+  const v = whole ? null : videoOf(url);
+  if (v) return { w: v.w, h: v.h };
   try {
     const u = new URL(url);
     if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com|twitch\.tv)$/.test(u.hostname)) return WIDE;
@@ -87,7 +100,7 @@ export function spotsOf(board: string, nodes: BoardNode[], live = isLivePage): S
       x += by.get(id)?.position.x ?? 0;
       y += by.get(id)?.position.y ?? 0;
     }
-    return [{ id: keyOf(board, n.id), url: n.data.source!, at: { x, y, w: n.data.tw, h: Math.round(n.data.tw * n.data.ar) } }];
+    return [{ id: keyOf(board, n.id, n.data), node: n.id, ...shownOf(n.data), at: { x, y, w: n.data.tw, h: Math.round(n.data.tw * n.data.ar) } }];
   });
 }
 

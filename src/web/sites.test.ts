@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playerOf, shotOf, worthKeeping, youtubeOf } from "./sites";
+import { playerOf, shotOf, videoOf, worthKeeping, youtubeOf } from "./sites";
 
 describe("clean previews", () => {
   it("knows a YouTube video by every address it has", () => {
@@ -27,5 +27,19 @@ describe("clean previews", () => {
   it("does not keep the pages of signing in or paying", () => {
     for (const a of ["https://accounts.google.com/v3/x", "https://a.example/login?next=/", "https://a.example/users/sign_in".replace("sign_in", "sign-in"), "https://x.com/i/flow/signup", "https://shop.example/cart", "about:blank"]) expect(worthKeeping(a)).toBe(false);
     for (const a of ["https://en.wikipedia.org/wiki/File:Reddit_logo_2023.svg", "https://a.example/blog/login-screens-we-love", "https://a.example/"]) expect(worthKeeping(a)).toBe(true);
+  });
+});
+
+describe("videoOf", () => {
+  it("knows a video's player on each site", () => {
+    expect(videoOf("https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=90")).toEqual({ url: "https://www.youtube.com/embed/aqz-KE-bpKQ?playsinline=1&rel=0&start=90", w: 800, h: 450 });
+    expect(videoOf("https://www.youtube.com/shorts/aqz-KE-bpKQ")).toMatchObject({ w: 360, h: 640 });
+    expect(videoOf("https://vimeo.com/76979871")?.url).toBe("https://player.vimeo.com/video/76979871");
+    expect(videoOf("https://vimeo.com/76979871/ab12cd34ef")?.url).toBe("https://player.vimeo.com/video/76979871?h=ab12cd34ef");
+    expect(videoOf("https://www.tiktok.com/@a.b/video/7106594312292453675?x=1")?.url).toBe("https://www.tiktok.com/@a.b/video/7106594312292453675");
+    for (const a of ["reel/DhAPVrixVgE/?fqnt=x", "reels/DhAPVrixVgE/", "ggamang.zip/reel/DhAPVrixVgE/"]) expect(videoOf(`https://www.instagram.com/${a}`)).toMatchObject({ url: "https://www.instagram.com/reel/DhAPVrixVgE/", only: true });
+  });
+  it("leaves every other page whole", () => {
+    for (const a of ["https://www.youtube.com/@blender", "https://www.instagram.com/p/DhAPVrixVgE/", "https://www.instagram.com/someone/", "https://www.instagram.com/reels/", "https://www.instagram.com/reels/audio/123456789/", "https://vimeo.com/channels/staffpicks", "https://www.tiktok.com/@a", "https://example.com/reel/DhAPVrixVgE", "nonsense"]) expect(videoOf(a), a).toBeNull();
   });
 });

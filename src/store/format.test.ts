@@ -28,6 +28,14 @@ function reload(nodes: BoardNode[], edges: Edge[], urls: Record<string, string> 
 }
 
 describe("toFiles / fromFiles", () => {
+  it("keeps that a living video link shows its whole page, and only while it lives", () => {
+    const link = (d: Partial<MediaData>) => toFiles([media("a", { kind: "Link", file: "a.md", source: "https://youtu.be/aqz-KE-bpKQ", ...d })], []);
+    expect(link({ live: true, whole: true }).board.nodes[0]).toMatchObject({ live: true, whole: true });
+    expect(link({ whole: true }).board.nodes[0]).not.toHaveProperty("whole");
+    const { board, md } = link({ live: true, whole: true });
+    const back = fromFiles({ board, md, files: new Set(md.keys()), fileUrl: (f) => f }).nodes[0].data as MediaData;
+    expect(back).toMatchObject({ live: true, whole: true });
+  });
   it("roundtrips the demo board", () => {
     const urls: Record<string, string> = {};
     for (const n of demoNodes) {

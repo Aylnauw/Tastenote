@@ -2,29 +2,57 @@ import { describe, expect, it } from "vitest";
 import type { Edge } from "@xyflow/react";
 import type { BoardNode, MediaData } from "../board/types";
 import { fromFiles, toFiles } from "../store/format";
-import { pageFromLink, setLive, sizeLive } from "../web/pageCard";
+import { pageFromLink, setLive, setWhole, sizeLive } from "../web/pageCard";
 import { openPages, searchOpen } from "./opened";
-import { AWAKE_MAX, awakeOf, canLive, holes, onScreen, pageSize, SCREEN_NAMES, SCREENS, screenOf, type Spot, spotsOf } from "./live";
+import { AWAKE_MAX, awakeOf, canLive, holes, keyOf, onScreen, pageSize, SCREEN_NAMES, SCREENS, screenOf, type Spot, spotsOf } from "./live";
 
 type Media = Extract<BoardNode, { type: "media" }>;
 const media = (id: string, data: Partial<MediaData>, x = 0, y = 0): Media => ({
   id, type: "media", position: { x, y }, data: { kind: "Link", name: id, file: `${id}.md`, src: "", tw: 460, ar: 2, verdict: null, source: `https://${id}.example/`, ...data },
 });
 const live = (d: MediaData) => !!d.live && canLive(d);
-const spot = (id: string, x: number, y = 0): Spot => ({ id, url: `https://${id}.example/`, at: { x, y, w: 400, h: 600 } });
+const spot = (id: string, x: number, y = 0): Spot => ({ id, node: id, url: `https://${id}.example/`, at: { x, y, w: 400, h: 600 } });
 
 describe("which cards are living pages", () => {
   it("takes links marked live with a web address, at their place on the board", () => {
     const frame: BoardNode = { id: "f", type: "frame", position: { x: 1000, y: 100 }, width: 600, height: 1000, data: { title: "" } };
     const nodes = [frame, media("a", { live: true }, 10, 20), media("pic", {}), media("bad", { live: true, source: "file:///etc/passwd" }), { ...media("in", { live: true }, 5, 6), parentId: "f" }];
     expect(spotsOf("B", nodes, live)).toEqual([
-      { id: "B/a", url: "https://a.example/", at: { x: 10, y: 20, w: 460, h: 920 } },
-      { id: "B/in", url: "https://in.example/", at: { x: 1005, y: 106, w: 460, h: 920 } },
+      { id: keyOf("B", "a", { source: "https://a.example/" }), node: "a", url: "https://a.example/", at: { x: 10, y: 20, w: 460, h: 920 } },
+      { id: keyOf("B", "in", { source: "https://in.example/" }), node: "in", url: "https://in.example/", at: { x: 1005, y: 106, w: 460, h: 920 } },
     ]);
+  });
+  it("keeps a page under its link too: a new card that takes a deleted card's id is another page", () => {
+    const at = (source: string) => spotsOf("B", [media("media-1", { live: true, source })], live)[0].id;
+    expect(at("https://a.example/")).not.toBe(at("https://b.example/"));
+    expect(at("https://a.example/")).toBe(at("https://a.example/"));
   });
   it("opens a video's page wide", () => {
     expect(pageSize("https://www.youtube.com/watch?v=x").w).toBeGreaterThan(pageSize("https://x.com/NASA").w);
     expect(pageSize("https://notyoutube.com/").w).toBe(pageSize("https://x.com/").w);
+  });
+});
+
+describe("a video's link", () => {
+  const reel = "https://www.instagram.com/reel/DhAPVrixVgE/?fqnt=x";
+  it("is the video alone, in its own shape, and another page once it shows the whole one", () => {
+    const [alone] = spotsOf("B", [media("a", { live: true, source: reel })], live);
+    expect(alone).toMatchObject({ url: "https://www.instagram.com/reel/DhAPVrixVgE/", video: true, only: true });
+    const [page] = spotsOf("B", [media("a", { live: true, source: reel, whole: true })], live);
+    expect(page).toMatchObject({ url: reel });
+    expect(page.video ?? page.only).toBeUndefined();
+    expect(page.id).not.toBe(alone.id);
+    expect(pageSize(reel).h).toBeGreaterThan(pageSize(reel).w);
+    expect(pageSize("https://youtu.be/aqz-KE-bpKQ")).toEqual({ w: 800, h: 450 });
+    expect(pageSize("https://youtu.be/aqz-KE-bpKQ", true)).toEqual(pageSize("https://www.youtube.com/@blender"));
+  });
+  it("goes to its whole page and back", () => {
+    const on = setLive([media("a", { source: reel })], "a", pageSize(reel));
+    const whole = setWhole(on, "a", true, pageSize(reel, true))[0].data as MediaData;
+    expect(whole).toMatchObject({ live: true, whole: true, tw: pageSize(reel, true).w });
+    const back = setWhole(setWhole(on, "a", true, pageSize(reel, true)), "a", false, pageSize(reel));
+    expect(back[0].data).toEqual(on[0].data);
+    expect((setLive(setWhole(on, "a", true, pageSize(reel, true)), "a", null)[0].data as MediaData).whole).toBeUndefined();
   });
 });
 
@@ -84,7 +112,7 @@ describe("the card", () => {
 describe("the open pages of every board", () => {
   const nodes = [media("b", { live: true }, 500), media("a", { live: true, mdText: "---\nkind: link\ntitle: Grid systems\n---\n" }, 0), media("pic", {})];
   const away = [{ board: "Other", card: media("z", { live: true }).data }, { board: "Other", card: media("p", {}).data }, { board: "B", card: media("a", { live: true }).data }];
-  const pages = openPages("B", nodes, away, { "B/b": { url: "https://moved.example/", title: "Now here", canBack: false, depth: 0, canForward: false, loading: false, failed: null } }, live);
+  const pages = openPages("B", nodes, away, { [keyOf("B", "b", { source: "https://b.example/" })]: { url: "https://moved.example/", title: "Now here", canBack: false, depth: 0, canForward: false, loading: false, failed: null } }, live);
   it("lists this board's first, by what they show now", () => {
     expect(pages.map((p) => [p.board, p.id, p.title, p.site])).toEqual([["B", "a", "Grid systems", "a.example"], ["B", "b", "Now here", "moved.example"], ["Other", null, "z.example", "z.example"]]);
   });

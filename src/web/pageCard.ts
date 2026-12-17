@@ -123,12 +123,21 @@ export function sizeLive(nodes: BoardNode[], id: string, { w, h }: { w: number; 
   return nodes.map((n) => (n.id === id ? ({ ...was, position, data: { ...was.data, tw: w, ar: h / w } } as BoardNode) : n));
 }
 
-const LIVE_KEPT = new Set(["live", "tw", "ar"]);
+/** A living video as its site's whole page, or as the video alone again, each at the size it opens. */
+export function setWhole(nodes: BoardNode[], id: string, whole: boolean, size: { w: number; h: number }): BoardNode[] {
+  return sizeLive(nodes, id, size).map((n) => {
+    if (n.id !== id || n.type !== "media" || !n.data.live) return n;
+    const { whole: _w, ...data } = n.data;
+    return { ...n, data: whole ? { ...data, whole: true as const } : data };
+  });
+}
+
+const LIVE_KEPT = new Set(["live", "whole", "tw", "ar"]);
 /** A link card turned into its living page, or back into a picture. Its middle top stays where it is. */
 export function setLive(nodes: BoardNode[], id: string, size: { w: number; h: number } | null): BoardNode[] {
   return nodes.map((n) => {
     if (n.id !== id || n.type !== "media" || n.data.kind !== "Link" || !!n.data.live === !!size) return n;
-    const rest = Object.fromEntries(Object.entries(n.data).filter(([k]) => !LIVE_KEPT.has(k))) as Omit<MediaData, "live" | "tw" | "ar">;
+    const rest = Object.fromEntries(Object.entries(n.data).filter(([k]) => !LIVE_KEPT.has(k))) as Omit<MediaData, "live" | "whole" | "tw" | "ar">;
     const { measured: _m, ...node } = n;
     const tw = size?.w ?? LONG_SIDE;
     const data: MediaData = size ? { ...rest, tw, ar: size.h / size.w, live: true } : { ...rest, tw, ar: 3 / 4, ...(rest.src ? { fit: true as const } : { fetch: true as const }) };

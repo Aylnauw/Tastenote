@@ -21,7 +21,7 @@ export type RightPanelProps = {
   /** The board's color, when it can be changed. */
   color?: { is: string; set(color: string): void };
   /** Whether the selected link lives on the board as its page; absent where it cannot. */
-  live?: { on: boolean; set(on: boolean): void; size(screen: ScreenName): void };
+  live?: { on: boolean; set(on: boolean): void; size(screen: ScreenName): void; /** On a video's link: the video alone, or its whole page. */ video?: { whole: boolean; set(whole: boolean): void } };
 };
 
 export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, live }: RightPanelProps) {
@@ -96,7 +96,10 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, 
               <i />
             </button>
           )}
-          {live?.on && (
+          {live?.on && live.video && (
+            <Segments label="Show" values={["video", "page"]} value={live.video.whole ? "page" : "video"} show={(v) => (v === "video" ? "Video" : "Page")} onPick={(v) => live.video!.set(v === "page")} />
+          )}
+          {live?.on && (!live.video || live.video.whole) && (
             <Segments label={`Size · ${d.tw} × ${Math.round(d.tw * d.ar)}`} values={SCREEN_NAMES} value={screenOf(d.tw, Math.round(d.tw * d.ar))} show={(s) => s} onPick={live.size} />
           )}
         </>

@@ -34,6 +34,8 @@ const LINK_SCRIPT: &str = "addEventListener('dragstart', (e) => {
   e.preventDefault();
   webkit.messageHandlers.tastenoteLinks.postMessage(JSON.stringify({ url: a.href, text: (a.innerText || a.title || a.querySelector('img')?.alt || '').trim().slice(0, 200) }));
 }, true);";
+/// Shows a page's video alone.
+const ONLY_SCRIPT: &str = include_str!("only_video.js");
 /// Pages asleep that keep their place; the oldest goes first.
 const ASLEEP_MAX: usize = 60;
 
@@ -62,6 +64,12 @@ struct Spot {
     /// Awake but not drawn: another page fills the window.
     #[serde(default)]
     hidden: bool,
+    /// A video alone. It starts afresh when it wakes: there is no place to keep.
+    #[serde(default)]
+    video: bool,
+    /// The address is a whole page, of which only the video is shown.
+    #[serde(default)]
+    only: bool,
     /// It fills the window: no round corners.
     #[serde(default)]
     full: bool,
@@ -88,6 +96,7 @@ struct Placed {
     page: Page,
     /// Rounds the page's corners; the page fills it.
     holder: Retained<NSView>,
+    video: bool,
 }
 
 #[derive(Default)]
@@ -185,7 +194,7 @@ fn obey(m: Message, mtm: MainThreadMarker) -> Result<(), String> {
                     let Some(p) = s.pages.remove(&id) else { continue };
                     p.holder.removeFromSuperview();
                     s.asleep.retain(|(x, _)| *x != id);
-                    if let Some(place) = unsafe { p.page.view.interactionState() } {
+                    if !p.video && let Some(place) = unsafe { p.page.view.interactionState() } {
                         s.asleep.push((id, place));
                     }
                 }
@@ -222,14 +231,16 @@ fn obey(m: Message, mtm: MainThreadMarker) -> Result<(), String> {
                     unsafe {
                         let own = WKContentWorld::worldWithName(ns_string!("tastenote"), mtm);
                         let c = page.view.configuration().userContentController();
-                        let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
-                            WKUserScript::alloc(mtm),
-                            &NSString::from_str(LINK_SCRIPT),
-                            WKUserScriptInjectionTime::AtDocumentStart,
-                            true,
-                            &own,
-                        );
-                        c.addUserScript(&script);
+                        for source in std::iter::once(LINK_SCRIPT).chain(w.only.then_some(ONLY_SCRIPT)) {
+                            let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                                WKUserScript::alloc(mtm),
+                                &NSString::from_str(source),
+                                WKUserScriptInjectionTime::AtDocumentStart,
+                                true,
+                                &own,
+                            );
+                            c.addUserScript(&script);
+                        }
                         c.addScriptMessageHandler_contentWorld_name(ProtocolObject::from_ref(&*ears), &own, &NSString::from_str(LINKS));
                     }
                     holder.addSubview(&page.view);
@@ -239,7 +250,7 @@ fn obey(m: Message, mtm: MainThreadMarker) -> Result<(), String> {
                         Some(i) => unsafe { page.view.setInteractionState(Some(&*s.asleep.remove(i).1)) },
                         None => load(&page.view, &w.url)?,
                     }
-                    s.pages.insert(w.id, Placed { page, holder });
+                    s.pages.insert(w.id, Placed { page, holder, video: w.video });
                 }
             }
             Message::Hit { on, over } => {

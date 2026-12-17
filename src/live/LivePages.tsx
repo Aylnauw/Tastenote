@@ -5,7 +5,8 @@ import { sideToward } from "../board/geometry";
 import type { BoardNode } from "../board/types";
 import { siteOf } from "../web/address";
 import type { Rect } from "../web/host";
-import { awakeOf, holes, keyOf, type LinkDrag, liveHost, MIN_W, onScreen, pageSize, type Spot, spotsOf } from "./live";
+import { videoOf } from "../web/sites";
+import { awakeOf, holes, type LinkDrag, liveHost, MIN_W, onScreen, pageSize, type Spot, spotsOf } from "./live";
 import { LiveButton } from "./LiveNode";
 import { liveStore, useLive } from "./store";
 import "./live.css";
@@ -56,9 +57,9 @@ export function LivePages({ board, nodes, using, off, color, full, onFull, onLoa
     return JSON.stringify(next) === JSON.stringify(was.current) ? was.current : (was.current = next);
   }, [board, nodes]);
   const any = spots.length > 0;
-  const mineFull = full && !off ? spots.find((s) => s.id === keyOf(board, full)) : undefined;
+  const mineFull = full && !off ? spots.find((s) => s.node === full) : undefined;
   const picked = nodes.filter((n) => n.selected);
-  const inUse = mineFull ?? (using && !off && picked.length === 1 ? spots.find((s) => s.id === keyOf(board, picked[0].id)) : undefined);
+  const inUse = mineFull ?? (using && !off && picked.length === 1 ? spots.find((s) => s.node === picked[0].id) : undefined);
 
   useEffect(() => {
     if (!any) return;
@@ -92,7 +93,7 @@ export function LivePages({ board, nodes, using, off, color, full, onFull, onLoa
     const look = () => {
       const { x, y, z } = view.current;
       const r = boxOf(dom);
-      const next = awakeOf(spots, { x: -x / z, y: -y / z, w: r.w / z, h: r.h / z }, seen.current, Date.now(), full && keyOf(board, full));
+      const next = awakeOf(spots, { x: -x / z, y: -y / z, w: r.w / z, h: r.h / z }, seen.current, Date.now(), spots.find((s) => s.node === full)?.id);
       const now = liveStore.get().awake;
       if (next.size !== now.size || [...next].some((id) => !now.has(id))) liveStore.set({ awake: next });
     };
@@ -177,10 +178,15 @@ export function LivePages({ board, nodes, using, off, color, full, onFull, onLoa
       last = text;
       liveStore.set({ pages });
       for (const [id, p] of Object.entries(pages)) {
-        if (told.current.has(id) || p.loading || p.failed || !p.title || p.canBack) continue;
+        if (told.current.has(id) || p.loading || p.failed || p.canBack) continue;
+        // A player may have no title.
+        if (!p.title && !now.current.spots.find((s) => s.id === id)?.video) continue;
         told.current.add(id);
         // Once its first pictures are in.
-        setTimeout(() => live && loaded.current(id.slice(board.length + 1), p.title), 2500);
+        setTimeout(() => {
+          const card = now.current.spots.find((s) => s.id === id)?.node;
+          if (live && card) loaded.current(card, p.title);
+        }, 2500);
       }
     };
     const t = setInterval(() => void read(), 400);
@@ -204,7 +210,7 @@ export function LivePages({ board, nodes, using, off, color, full, onFull, onLoa
     const { x, y, z } = view.current;
     const put = (r: Rect): Rect => ({ ...r, x: r.x + c.x, y: r.y + c.y });
     const from = put(onScreen(origin.at, x, y, z));
-    const size = siteOf(d.url) === siteOf(origin.url) ? { w: Math.max(MIN_W, origin.at.w), h: origin.at.h } : pageSize(d.url);
+    const size = !origin.video && !videoOf(d.url) && siteOf(d.url) === siteOf(origin.url) ? { w: Math.max(MIN_W, origin.at.w), h: origin.at.h } : pageSize(d.url);
     const to = { x: d.x - (size.w * z) / 2, y: d.y - 20, w: size.w * z, h: size.h * z };
     if (inside(from, d.x, d.y) || !document.elementFromPoint(d.x, d.y)?.closest("main.canvas")) return null;
     return { from, to, size };
@@ -218,7 +224,8 @@ export function LivePages({ board, nodes, using, off, color, full, onFull, onLoa
       const there = d.phase === "drop" ? landingNow.current(d) : null;
       if (!there) return;
       const mid = screenToFlowPosition({ x: there.to.x + there.to.w / 2, y: there.to.y + there.to.h / 2 });
-      now.current.onLink(d.id.slice(board.length + 1), d.url, mid, there.size);
+      const from = now.current.spots.find((s) => s.id === d.id)?.node;
+      if (from) now.current.onLink(from, d.url, mid, there.size);
     });
   }, [host, ready, board, screenToFlowPosition]);
 

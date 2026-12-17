@@ -13,7 +13,7 @@ use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::{
     NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPURLResponse, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
-    NSString, NSURL, NSURLRequest, NSUUID,
+    NSString, NSURL, NSMutableURLRequest, NSUUID, ns_string,
 };
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -253,8 +253,13 @@ pub(crate) fn load(view: &WKWebView, url: &str) -> Result<(), String> {
     if !may_open(url) {
         return Err(ADDRESS_REFUSED.into());
     }
-    let url = NSURL::URLWithString(&NSString::from_str(url)).ok_or("not an address")?;
-    unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
+    let at = NSURL::URLWithString(&NSString::from_str(url)).ok_or("not an address")?;
+    let request = NSMutableURLRequest::requestWithURL(&at);
+    // YouTube's player plays only for an app that says which one it is (else "Error 153").
+    if url.starts_with("https://www.youtube.com/embed/") {
+        request.setValue_forHTTPHeaderField(Some(ns_string!("https://app.tastenote/")), ns_string!("Referer"));
+    }
+    unsafe { view.loadRequest(&request) };
     Ok(())
 }
 

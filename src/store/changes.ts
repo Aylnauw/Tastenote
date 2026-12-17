@@ -290,7 +290,7 @@ export function changeTitle(rec: ChangeRecord): string {
 }
 
 const PARTS: Record<string, string> = {
-  place: "place", size: "size", tw: "size", ar: "size", ends: "ends", live: "page",
+  place: "place", size: "size", tw: "size", ar: "size", ends: "ends", live: "page", whole: "page",
   "data.text": "text", "data.title": "title", "data.color": "color", "data.ink": "color", "data.size": "text size", "data.width": "line",
 };
 

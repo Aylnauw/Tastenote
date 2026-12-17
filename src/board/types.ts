@@ -49,6 +49,8 @@ export type MediaData = Marked & {
   playing?: boolean;
   /** A link shown as its living page instead of a picture; `tw` and `ar` are the page's size. */
   live?: true;
+  /** A living video link shown as its site's whole page, not as the video alone. */
+  whole?: true;
   verdict: Verdict;
   reason?: string;
   source?: string;

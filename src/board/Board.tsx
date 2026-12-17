@@ -93,7 +93,7 @@ import { FIT_INSETS, fitViewport } from "./model/viewport";
 import { DropContext, ToolContext } from "./nodes/Handles";
 import { inkPath } from "./nodes/InkNode";
 import { edgeTypes, nodeTypes } from "./nodeTypes";
-import { canLive, isLivePage, keyOf, liveHost, pageSize, SCREENS, type ScreenName } from "../live/live";
+import { canLive, isLivePage, keyOf, liveHost, pageSize, SCREENS, shownOf, type ScreenName } from "../live/live";
 import { type LiveActions, LiveContext } from "../live/LiveNode";
 import { LivePages } from "../live/LivePages";
 import { OpenPages } from "../live/OpenPages";
@@ -102,7 +102,8 @@ import { samePage } from "../web/address";
 import { chromeHost, onSite } from "../web/chrome";
 import { type OpenPage, openPages, searchOpen } from "../live/opened";
 import { liveStore, useLive } from "../live/store";
-import { pageFromLink, setLive, sizeLive, withTitle } from "../web/pageCard";
+import { videoOf } from "../web/sites";
+import { pageFromLink, setLive, setWhole, sizeLive, withTitle } from "../web/pageCard";
 import { onCard } from "../web/usePageCards";
 import { type BoardNote, Notices, SaidNote } from "./Notices";
 import { OldBoard } from "./OldBoard";
@@ -997,9 +998,10 @@ export function Board(props: Props) {
   /** The panel opens the page a living card shows; with nothing followed in it, that is the card's own. */
   const panelOf = useRef((_id: string) => {});
   panelOf.current = (id) => {
-    const at = liveStore.get().pages[keyOf(board.name, id)];
     const n = latest.current.nodes.find((x) => x.id === id);
-    const own = n?.type === "media" && !!n.data.source && !!at && samePage(at.url, n.data.source);
+    if (n?.type !== "media") return;
+    const at = liveStore.get().pages[keyOf(board.name, id, n.data)];
+    const own = !!n.data.source && !!at && samePage(at.url, n.data.source);
     web.open(id, "page", at?.canBack && !own ? at.url : undefined);
   };
   const liveActions = useMemo<LiveActions>(() => ({
@@ -1027,22 +1029,32 @@ export function Board(props: Props) {
     const { file } = n.data;
     applyOutside(onCard(file, (d) => withTitle(d, title)), null);
     if (n.data.src) return;
-    liveHost()!.picture(keyOf(board.name, id), board.name, file).then(
+    liveHost()!.picture(keyOf(board.name, id, n.data), board.name, file).then(
       () => applyOutside(onCard(file, (d) => (d.src ? d : { ...d, src: `${fs.fileUrl(`${board.name}/.thumbs/${file}.png`)}?v=${Date.now()}` })), null),
       (e: unknown) => console.error("could not picture the page", e),
     );
+  };
+  const livePageTo = (next: BoardNode[], id: string, size: { w: number; h: number }) => {
+    setNodes(next);
+    // As the card was measured before: this is its new size.
+    const at = { ...nodeRect(next, id), ...size };
+    showBoth(at, at, rightWidth);
   };
   const liveSwitch = oneMedia && canLive(oneMedia.data) && liveHost()
     ? {
         on: !!livePage,
         set: (on: boolean) => setNodes((ns) => setLive(ns, oneMedia.id, on ? pageSize(oneMedia.data.source!) : null)),
-        size: (s: ScreenName) => {
-          const next = sizeLive(latest.current.nodes, oneMedia.id, SCREENS[s]);
-          setNodes(next);
-          // As the card was measured before: its new size is the screen's.
-          const at = { ...nodeRect(next, oneMedia.id), ...SCREENS[s] };
-          showBoth(at, at, rightWidth);
-        },
+        size: (s: ScreenName) => livePageTo(sizeLive(latest.current.nodes, oneMedia.id, SCREENS[s]), oneMedia.id, SCREENS[s]),
+        ...(videoOf(oneMedia.data.source!) ? {
+          video: {
+            whole: !!oneMedia.data.whole,
+            set: (whole: boolean) => {
+              if (whole === !!oneMedia.data.whole) return;
+              const size = pageSize(oneMedia.data.source!, whole);
+              livePageTo(setWhole(latest.current.nodes, oneMedia.id, whole, size), oneMedia.id, size);
+            },
+          },
+        } : {}),
       }
     : undefined;
   /** What only a web page's card can do, living or not. */
@@ -1050,10 +1062,12 @@ export function Board(props: Props) {
     if (!oneMedia || !canLive(oneMedia.data) || !liveHost()) return [];
     const { id, data } = oneMedia;
     if (!livePage) return [{ label: "Open on the board", onSelect: () => setNodes((ns) => setLive(ns, id, pageSize(data.source!))) }];
-    const at = liveStore.get().pages[keyOf(board.name, id)]?.url || data.source!;
+    const page = liveStore.get().pages[keyOf(board.name, id, data)];
+    // A player's own address is no use elsewhere.
+    const at = (page && (!shownOf(data).video || page.canBack) && page.url) || data.source!;
     return [
       { label: "Fill the window", onSelect: () => setFullPage(id) },
-      { label: "Reload", onSelect: () => liveHost()?.tell({ t: "go", id: keyOf(board.name, id), action: "reload" }) },
+      { label: "Reload", onSelect: () => liveHost()?.tell({ t: "go", id: keyOf(board.name, id, data), action: "reload" }) },
       { label: "Copy link", onSelect: () => void copyText(at) },
       { label: "Open in browser", onSelect: () => openInBrowser(at) },
       { label: "Open in the side panel", onSelect: () => panelOf.current(id) },

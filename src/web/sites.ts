@@ -59,6 +59,28 @@ export function playerOf(address: string): string | null {
   return v && `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0${v.start ? `&start=${v.start}` : ""}`;
 }
 
+/** `only`: it is the site's whole page, and the app shows its video alone (only_video.js). */
+export type Video = { url: string; w: number; h: number; only?: true };
+const FLAT = { w: 800, h: 450 };
+const TALL = { w: 360, h: 640 };
+/** What shows the video of `address` and nothing else, and how big it opens; null when it is not a video's address. */
+export function videoOf(address: string): Video | null {
+  const v = youtubeOf(address);
+  if (v) return { url: `https://www.youtube.com/embed/${v.id}?playsinline=1&rel=0${v.start ? `&start=${v.start}` : ""}`, ...(v.short ? TALL : FLAT) };
+  const u = url(address);
+  if (!u) return null;
+  const host = hostOf(u);
+  // An unlisted video has a second part, without which it does not play.
+  const vimeo = /^\/(\d+)(?:\/(\w+))?\/?$/.exec(u.pathname);
+  if (host === "vimeo.com" && vimeo) return { url: `https://player.vimeo.com/video/${vimeo[1]}${vimeo[2] ? `?h=${vimeo[2]}` : ""}`, ...FLAT };
+  // The players of these two often only lead to their site, so the video's own page it is.
+  const clip = /^\/@[^/]+\/video\/\d+/.exec(u.pathname);
+  if (host === "tiktok.com" && clip) return { url: `https://www.tiktok.com${clip[0]}`, ...TALL, only: true };
+  const reel = /^\/(?:[^/]+\/)?(?:reels?|tv)\/([\w-]{6,})/.exec(u.pathname);
+  if (host === "instagram.com" && reel) return { url: `https://www.instagram.com/reel/${reel[1]}/`, ...TALL, only: true };
+  return null;
+}
+
 /** Where to take the picture of `address` from; null: the page itself will do. */
 export function shotOf(address: string): Shot | null {
   const u = url(address);

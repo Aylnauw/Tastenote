@@ -76,7 +76,7 @@ describe("shellQuote", () => {
 
 describe("mcpDot", () => {
   it("is green for Ready, red for the two errors, grey while unknown", () => {
-    expect(mcpDot("Ready")).toBe("#3FB76B");
+    expect(mcpDot("Ready")).toBe("var(--green)");
     expect(mcpDot("Node.js not found")).toBe("var(--red)");
     expect(mcpDot("Server file missing")).toBe("var(--red)");
     expect(mcpDot(null)).toBe("var(--fg-3)");

@@ -57,7 +57,7 @@ export async function copyText(text: string): Promise<boolean> {
 /** Colour of the title-bar dot: green when Ready, red for an error, grey until the lookup is back. */
 export function mcpDot(status: McpStatus | null): string {
   if (status === null) return "var(--fg-3)";
-  return status === "Ready" ? "#3FB76B" : "var(--red)";
+  return status === "Ready" ? "var(--green)" : "var(--red)";
 }
 
 /** The one next step shown under the status when the server cannot run. */

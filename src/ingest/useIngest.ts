@@ -2,6 +2,7 @@ import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEff
 import { isTauri } from "@tauri-apps/api/core";
 import type { XYPosition } from "@xyflow/react";
 import type { Edge } from "@xyflow/react";
+import { NOTICE_MS, useNoticeTimer } from "../board/noticeTimer";
 import type { BoardNode, MediaData } from "../board/types";
 import type { BoardFs } from "../store/fs";
 import { dataTransferToIncoming, type DataLike, dropToIncoming, type Ingested, pasteToIncoming, planPaths } from "./fromDataTransfer";
@@ -25,7 +26,6 @@ type Opts = {
   taken(): Set<string>;
 };
 
-const NOTICE_MS = 5000;
 const PREVIEWED = new Set(["Video", "PSD", "AI"]);
 
 /** Focus in a text field: Cmd+V belongs to it. */
@@ -116,19 +116,15 @@ export async function copyPaths(
 }
 
 /**
- * Drop on the canvas and Cmd+V (outside text fields) add cards; skipped files show a notice for 5 s.
- * `show` puts any one-line notice up the same way. `hover(true)` while the pointer is on the notice
- * keeps it up; once the pointer leaves, a notice whose 5 s have passed goes at once.
+ * Drop on the canvas and Cmd+V (outside text fields) add cards; skipped files show a notice.
+ * `show` puts any one-line notice up the same way. `paste(at)` is ⌘V for a menu: what is on the pasteboard, put at `at`.
  */
-export function useIngest(opts: Opts): { notice: string | null; show(text: string): void; hover(on: boolean): void } {
+export function useIngest(opts: Opts): { notice: string | null; show(text: string): void; paste(at: XYPosition): void } {
   const ref = useRef(opts);
   ref.current = opts;
-  const [notice, setNotice] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** An object, so the same words said again start their time anew. */
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
   const pointer = useRef<XYPosition | null>(null);
-
-  const hovered = useRef(false);
-  const expired = useRef(false);
 
   // False once this board's view unmounts (Board is keyed by board name, so a rename or switch remounts it).
   const live = useRef(true);
@@ -136,26 +132,13 @@ export function useIngest(opts: Opts): { notice: string | null; show(text: strin
     live.current = true;
     return () => {
       live.current = false;
-      clearTimeout(timer.current);
     };
   }, []);
 
-  const show = useCallback((text: string) => {
-    setNotice(text);
-    expired.current = false;
-    // The old notice may have gone from under the pointer without a pointerleave.
-    hovered.current = false;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      expired.current = true;
-      if (!hovered.current) setNotice(null);
-    }, NOTICE_MS);
-  }, []);
-
-  const hover = useCallback((on: boolean) => {
-    hovered.current = on;
-    if (!on && expired.current) setNotice(null);
-  }, []);
+  const pasteRef = useRef<(at: XYPosition) => void>(() => {});
+  const paste = useCallback((at: XYPosition) => pasteRef.current(at), []);
+  const show = useCallback((text: string) => setNotice({ text }), []);
+  useNoticeTimer(notice, NOTICE_MS, () => setNotice(null));
 
   useEffect(() => {
     const el = opts.canvas.current;
@@ -248,6 +231,18 @@ export function useIngest(opts: Opts): { notice: string | null; show(text: strin
       void place((fs, board) => dataTransferToIncoming(dt, fs, board), pasteAt()).catch((err) => console.error("paste failed:", err));
     };
 
+    pasteRef.current = (at) => {
+      const done = isTauri()
+        ? placeFrom("general", at, (read) => (fs, board) => pasteToIncoming(read, fs, board))
+        // The browser (tests) gives the words only.
+        : navigator.clipboard.readText().then((text) => {
+            const dt = new DataTransfer();
+            dt.setData("text/plain", text);
+            const taken = snapshot(dt);
+            return place((fs, board) => dataTransferToIncoming(taken, fs, board), at);
+          });
+      void done.catch((err) => console.error("paste failed:", err));
+    };
     el.addEventListener("dragover", onDragOver);
     el.addEventListener("drop", onDrop);
     window.addEventListener("dragover", onWindowDragOver);
@@ -266,5 +261,5 @@ export function useIngest(opts: Opts): { notice: string | null; show(text: strin
     };
   }, [opts.canvas, show]);
 
-  return { notice, show, hover };
+  return { notice: notice?.text ?? null, show, paste };
 }

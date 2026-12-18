@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoEdges, demoNodes } from "./demo";
 import type { BoardNode } from "./types";
-import { buildLayerTree, nodeAriaLabel, nodeRow, splitTail, visibleRows } from "./layers";
+import { buildLayerTree, keepRows, type LayerRow, nodeAriaLabel, nodeRow, splitTail, visibleRows } from "./layers";
 
 const rows = buildLayerTree(demoNodes, demoEdges, 1);
 const memoText = "Title lands in 0.3 s. Steal the overshoot on the type, skip the camera shake.";
@@ -121,5 +121,24 @@ describe("names for empty items and screen readers", () => {
     expect(label).toMatch(/, 2 pins/);
     expect(label).not.toMatch(/liked|reason|why/);
     expect(nodeAriaLabel(memo("a\n b", "shape"))).toBe("Shape: a b");
+  });
+});
+
+describe("keepRows", () => {
+  const row = (id: string, label = id): LayerRow => ({ id, kind: "memo", icon: "memo", label, depth: 1 });
+  it("gives the old list back when nothing in it changed", () => {
+    const was = [row("a"), row("b")];
+    expect(keepRows(was, [row("a"), row("b")])).toBe(was);
+  });
+  it("keeps every row but the one that changed, wherever it stands now", () => {
+    const was = [row("a"), row("b"), row("c")];
+    const now = keepRows(was, [row("c"), row("a"), row("b", "new words")]);
+    expect(now.map((r) => r.id)).toEqual(["c", "a", "b"]);
+    expect([now[0] === was[2], now[1] === was[0], now[2] === was[1]]).toEqual([true, true, false]);
+  });
+  it("sees a removed and an added row", () => {
+    const was = [row("a"), row("b")];
+    expect(keepRows(was, [row("a")])).toEqual([row("a")]);
+    expect(keepRows(was, [row("a"), row("b"), row("c")])).toHaveLength(3);
   });
 });

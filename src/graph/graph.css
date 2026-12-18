@@ -6,12 +6,12 @@
 .gv canvas.is-drag { cursor: grabbing; }
 .gv-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .gv-top > * { pointer-events: auto; }
-.gv-find { width: 260px; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 9px; background: var(--panel); border: 1px solid var(--panel-edge); color: var(--fg-3); }
+.gv-find { width: 260px; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: var(--r-m); background: var(--panel); border: 1px solid var(--panel-edge); color: var(--fg-3); }
 .gv-find:focus-within { outline: 2px solid var(--blue); outline-offset: 0; }
 .gv-find input { flex: 1; min-width: 0; background: none; border: 0; padding: 0; color: var(--fg); font: inherit; font-size: 13px; outline: none; }
 .gv-find small { font-size: 12px; font-variant-numeric: tabular-nums; }
-.gv-find .ic { width: 14px; height: 14px; flex: none; }
-.gv-btn { height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 9px; background: var(--panel); border: 1px solid var(--panel-edge); color: var(--fg); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.gv-find .ic { width: 16px; height: 16px; flex: none; }
+.gv-btn { height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: var(--r-m); background: var(--panel); border: 1px solid var(--panel-edge); color: var(--fg); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
 .gv-btn[aria-pressed="true"] { background: var(--row-sel); }
 .gv-btn[aria-pressed="false"] { color: var(--fg-3); }
 .gv-btn[aria-pressed="false"] .gv-key { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
@@ -19,25 +19,24 @@
 .gv-btn:active { background: var(--row-sel); }
 .gv-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .gv-btn.is-main { background: var(--fg); border-color: var(--fg); color: var(--canvas); font-weight: 500; }
-.gv-btn.is-main:hover { background: #fff; }
+.gv-btn.is-main:hover { background: var(--white); }
 .gv-btn.is-main:active { background: var(--fg-2); }
 .gv-btn.is-danger { justify-content: center; color: var(--red); }
 .gv-btn.is-danger:hover { background: var(--red-bg); border-color: var(--red-bg); }
-.gv-btn .ic { width: 13px; height: 13px; }
+.gv-btn .ic { width: 14px; height: 14px; }
 .gv-space { flex: 1; }
 .gv-key { width: 9px; height: 9px; flex: none; border-radius: 50%; }
-.gv-key.board { background: #ececec; border-radius: 2px; }
-.gv-key.page { background: #5b9bf5; }
+.gv-key.board { background: var(--fg); border-radius: 2px; }
+.gv-key.page { background: var(--blue); }
 .gv-key.thought { background: var(--sticky-yellow); }
-.gv-key.card { background: #9a9a9a; width: 7px; height: 7px; }
+.gv-key.card { background: var(--fg-2); width: 7px; height: 7px; }
 .gv-say { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); font-size: 12px; color: var(--fg-2); white-space: nowrap; pointer-events: none; }
 /* Over a field of dots: text on its own backing. */
-.gv-say:not(:empty) { padding: 6px 12px; border-radius: 9px; background: var(--panel); border: 1px solid var(--panel-edge); }
+.gv-say:not(:empty) { padding: 6px 12px; border-radius: var(--r-l); background: var(--panel); border: 1px solid var(--panel-edge); }
 .nav-btn[aria-pressed="true"] { background: var(--row-sel); }
 
 /* What is picked, over the right of the graph. */
-.gv-panel { position: absolute; top: 56px; right: 12px; width: 272px; max-height: calc(100% - 72px); box-sizing: border-box; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; border-radius: 12px; background: rgba(31,31,31,.86); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); border: 1px solid var(--panel-edge); animation: gv-in .2s cubic-bezier(.22, 1, .36, 1); }
-@keyframes gv-in { from { opacity: 0; transform: translateX(8px); } }
+.gv-panel { position: absolute; top: 56px; right: 12px; width: 272px; max-height: calc(100% - 72px); box-sizing: border-box; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; border-radius: var(--r-l); background: var(--glass-dense); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); border: 1px solid var(--panel-edge); animation: appear var(--dur-pop) var(--ease); }
 .gv-panel > * { flex: none; }
 .gv-panel .insp-name { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; line-height: 1.4; }
 .gv-panel .insp-thumb { height: auto; }
@@ -48,7 +47,7 @@
 .gv-about { margin: -4px 0 0; font-size: 12px; line-height: 1.5; color: var(--fg-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .gv-acts { display: flex; gap: 6px; }
 .gv-acts .gv-btn[aria-pressed="false"] { color: var(--fg); }
-.gv-acts .gv-btn, .gv-panel > .gv-btn { height: 28px; border-radius: 7px; }
+.gv-acts .gv-btn, .gv-panel > .gv-btn { height: 28px; border-radius: var(--r-m); }
 .gv-panel .gv-joined { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 0 -8px; padding: 0 8px; }
 .gv-joined .cx-add { margin: 0 -6px; }
 .gv-joined .insp-label, .gv-place .insp-label { margin: 0 0 2px; }
@@ -56,13 +55,12 @@
 .gv-place p + p { margin-top: 6px; }
 .gv-place .pp-note { color: var(--fg-3); font-size: 12px; }
 /* Links are drawn from here. */
-.gv-handle { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--blue); color: #fff; cursor: crosshair; touch-action: none; }
+.gv-handle { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--blue); color: var(--white); cursor: crosshair; touch-action: none; }
 .gv-handle::before { content: ""; position: absolute; inset: -5px; }
-.gv-handle .ic { width: 12px; height: 12px; stroke-width: 2.6; }
+.gv-handle .ic { width: 12px; height: 12px; stroke-width: 8; }
 .gv-handle:hover, .gv-handle.is-on { background: var(--sel); }
 .gv-handle:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .gv .ingest-notice { z-index: 3; }
-@media (prefers-reduced-motion: reduce) { .gv-panel { animation: none; } }
 /* Nothing else is at the foot of the graph: its line sits lower than on a board. */
 .gv .ingest-notice { bottom: 20px; left: 50%; }
 .gv-acts .gv-btn[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }

@@ -1,6 +1,7 @@
 import { useContext, useRef, useState } from "react";
 import { useReactFlow, useViewportStore } from "@xyflow/react";
 import type { Pin, PinKind } from "../../store/pins";
+import { Icon } from "../icons";
 import { selectOnly } from "../model/selection";
 import type { BoardNode, MediaData } from "../types";
 import { spread, wholeX } from "./place";
@@ -9,9 +10,7 @@ import { PinContext } from "./usePins";
 /** The kind's sign, so Steal and Skip are never told apart by colour alone. */
 export function PinSign({ kind }: { kind: PinKind }) {
   return (
-    <svg viewBox="0 0 12 12" aria-hidden="true">
-      <path d={kind === "steal" ? "M6 2v8M2 6h8" : "M2 6h8"} />
-    </svg>
+    <Icon name={kind === "steal" ? "plus" : "minus"} />
   );
 }
 
@@ -29,8 +28,14 @@ type Props = { id: string; data: MediaData; w: number; h: number; rect: { x: num
 /** The pins over a card's picture: round markers that keep their size on screen, whole-card ones above the card. */
 export function PinMarks({ id, data, w, h, rect, selected, onPicture }: Props) {
   const ui = useContext(PinContext);
-  const zoom = useViewportStore(({ transform }) => transform[2]);
-  const { setNodes, setEdges } = useReactFlow<BoardNode>();
+  const { setNodes, setEdges, getInternalNode } = useReactFlow<BoardNode>();
+  // Marks that nobody sees keep the size they had: a zoom draws only the ones in sight, and they catch up as they come in.
+  const drawn = useRef(1);
+  const zoom = useViewportStore(({ transform: [x, y, z], width, height }) => {
+    const at = getInternalNode(id)?.internals.positionAbsolute;
+    const away = at && ((at.x + w) * z + x < -40 || at.x * z + x > width + 40 || (at.y + h) * z + y < -40 || at.y * z + y > height + 40);
+    return away ? drawn.current : (drawn.current = z);
+  });
   const [drag, setDrag] = useState<{ pin: string; x: number; y: number } | null>(null);
   const dragged = useRef(false);
   const pins: (Pin | (Omit<Pin, "id"> & { id: null }))[] = data.pins ?? [];

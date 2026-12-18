@@ -60,6 +60,8 @@ npm test               # unit tests
 | Pin (Steal or Skip) | I, then click a spot; Enter with a card selected pins the whole card |
 | Search | ⌘K |
 | Frame the selection | ⌥⌘G |
+| Paste, select all, zoom to fit | right-click empty canvas |
+| Tidy up the selection | right-click it, or its ⋯ menu |
 
 ## Contributing
 

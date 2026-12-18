@@ -1,6 +1,6 @@
 import { type RefObject, useCallback } from "react";
 import { useReactFlow } from "@xyflow/react";
-import { motion, nodeElement, onFrames } from "./dom";
+import { blink, motion, nodeElement, onFrames } from "./dom";
 import type { Rect } from "./geometry";
 import { coveredSides, LEFT_W, READ_W, webPanelWidth } from "./panelSizes";
 import { ZOOM_MIN } from "./uiState";
@@ -81,6 +81,7 @@ export function useBoardView(canvasEl: RefObject<HTMLElement | null>, leftOpen: 
     if (!getInternalNode(id)) return;
     const zoom = getZoom();
     centreOn(id, 260, { zoom, ease: easeOutCubic });
+    blink(nodeElement(id));
     // Check where it really landed (a pinned comment's stored position can lag its card) and correct if it is not in view.
     setTimeout(() => {
       const el = nodeElement(id);

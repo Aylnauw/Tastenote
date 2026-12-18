@@ -64,6 +64,19 @@ function plainLabel(n: BoardNode): string {
   }
 }
 
+const sameRow = (a: LayerRow, b: LayerRow) =>
+  a === b || (a.id === b.id && a.kind === b.kind && a.icon === b.icon && a.label === b.label && a.depth === b.depth && a.parentId === b.parentId && a.count === b.count);
+
+/** `next`, or `was` where it says the same: a card that only moved leaves the list as it is. */
+export function keepRows(was: LayerRow[], next: LayerRow[]): LayerRow[] {
+  const old = new Map(was.map((r) => [r.id, r]));
+  const rows = next.map((r) => {
+    const o = old.get(r.id);
+    return o && sameRow(o, r) ? o : r;
+  });
+  return rows.length === was.length && rows.every((r, i) => r === was[i]) ? was : rows;
+}
+
 export function nodeRow(n: BoardNode, depth: number): LayerRow {
   const parentId = n.parentId;
   switch (n.type) {
@@ -83,9 +96,9 @@ export function nodeRow(n: BoardNode, depth: number): LayerRow {
 }
 
 /** "Memo → Golden Hour, post 1": an arrow named by its two ends (each cut to 24 characters). */
-export function edgeLabel(nodes: BoardNode[], e: Edge): string {
+export function edgeLabel(nodes: BoardNode[] | Map<string, BoardNode>, e: Edge): string {
   const name = (id: string) => {
-    const n = nodes.find((x) => x.id === id);
+    const n = nodes instanceof Map ? nodes.get(id) : nodes.find((x) => x.id === id);
     const l = n ? nodeRow(n, 0).label.replace(/\s+/g, " ").trim() : id;
     return l.length > 24 ? `${l.slice(0, 23)}…` : l;
   };
@@ -95,18 +108,22 @@ export function edgeLabel(nodes: BoardNode[], e: Edge): string {
 /** Rows under the board row: node order, children right below their parent, edges after their target, inbox last (none when empty). */
 export function buildLayerTree(nodes: BoardNode[], edges: Edge[], inboxCount: number): LayerRow[] {
   const rows: LayerRow[] = [];
-  const ids = new Set(nodes.map((n) => n.id));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const kids = new Map<string | undefined, BoardNode[]>();
   for (const n of nodes) {
-    const key = n.parentId && ids.has(n.parentId) ? n.parentId : undefined;
-    kids.set(key, [...(kids.get(key) ?? []), n]);
+    const key = n.parentId && byId.has(n.parentId) ? n.parentId : undefined;
+    const list = kids.get(key);
+    if (list) list.push(n);
+    else kids.set(key, [n]);
   }
+  const into = new Map<string, Edge[]>();
+  for (const e of edges) into.set(e.target, [...(into.get(e.target) ?? []), e]);
   const pushNode = (n: BoardNode, depth: number, trail: Set<string>) => {
     if (trail.has(n.id)) return;
     rows.push(nodeRow(n, depth));
-    for (const e of edges.filter((x) => x.target === n.id)) {
+    for (const e of into.get(n.id) ?? []) {
       // Named by its ends, so two arrows in the list can be told apart.
-      rows.push({ id: e.id, kind: "edge", icon: "connector", label: edgeLabel(nodes, e), depth, parentId: n.parentId });
+      rows.push({ id: e.id, kind: "edge", icon: "connector", label: edgeLabel(byId, e), depth, parentId: n.parentId });
     }
     const next = new Set(trail).add(n.id);
     for (const c of kids.get(n.id) ?? []) pushNode(c, depth + 1, next);

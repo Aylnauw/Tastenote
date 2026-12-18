@@ -7,7 +7,7 @@ import type { BoardNode } from "./types";
 const middle = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 /** Arrows drawn by dragging from a card: onto a dot, or onto a card's body, where they take the side that fits. */
-export function useConnectArrows(nodes: BoardNode[], setEdges: Dispatch<SetStateAction<Edge[]>>) {
+export function useConnectArrows(nodes: BoardNode[], setEdges: Dispatch<SetStateAction<Edge[]>>, onMade: () => void) {
   const { getInternalNode, screenToFlowPosition } = useReactFlow();
 
   const rectOf = useCallback((id: string): Rect | null => {
@@ -26,7 +26,8 @@ export function useConnectArrows(nodes: BoardNode[], setEdges: Dispatch<SetState
       if (targetHandle === "body") targetHandle = sideToward(to, middle(from));
     }
     setEdges((es) => connectEdge(nodes, es, { ...c, sourceHandle, targetHandle }));
-  }, [nodes, setEdges, rectOf]);
+    onMade();
+  }, [nodes, setEdges, rectOf, onMade]);
 
   // An arrow let go over a card's body (not exactly on a dot) still connects, to the side facing the pointer (FigJam).
   const onConnectEnd = useCallback((e: MouseEvent | TouchEvent, s: FinalConnectionState) => {

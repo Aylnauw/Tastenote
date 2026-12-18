@@ -23,6 +23,9 @@ export function menuHistory(kind: "undo" | "redo"): void {
     send: (target, init) => {
       const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
       (target as Element).dispatchEvent(e);
+      // A key that goes down comes up: the board puts the focus back on what an undo brought only then, and would
+      // otherwise take it from the next field that is typed in.
+      (target as Element).dispatchEvent(new KeyboardEvent("keyup", { ...init, bubbles: true }));
       return e.defaultPrevented;
     },
     exec: (c) => void document.execCommand(c),

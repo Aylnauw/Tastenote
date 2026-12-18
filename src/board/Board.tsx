@@ -80,7 +80,7 @@ import { HistoryMenu } from "./HistoryMenu";
 import { versionWhen } from "./historyRows";
 import { InboxCard } from "./InboxCard";
 import { inspectorView } from "./inspector";
-import { buildLayerTree, edgeLabel, type LayerRow, nodeAriaLabel } from "./layers";
+import { buildLayerTree, edgeLabel, keepRows, type LayerRow, nodeAriaLabel } from "./layers";
 import { LeftPanel } from "./LeftPanel";
 import { copyText } from "./mcpInfo";
 import { arrowLook, setArrowStyle, sharedLook } from "./model/arrowStyle";
@@ -133,7 +133,9 @@ import { useBoardView } from "./useBoardView";
 import { useCardDrag } from "./useCardDrag";
 import { useClaudeNote, useUndoClaude } from "./useClaudeNote";
 import { useClaudePreviews } from "./useClaudePreviews";
+import { tidyIds, tidyUp } from "./model/tidy";
 import { useConnectArrows } from "./useConnectArrows";
+import { useMovingLayer } from "./useMovingLayer";
 import { useDrawTools } from "./useDrawTools";
 import { useHistory } from "./useHistory";
 import { useHistoryClose } from "./useHistoryClose";
@@ -199,6 +201,23 @@ const withAriaLabel = (n: BoardNode): BoardNode => {
   return out;
 };
 
+const NO_IDS: string[] = [];
+/** The ids as they were, while they name the same things in the same order. */
+function useSameIds(ids: string[]): string[] {
+  const was = useRef(ids);
+  if (was.current.length !== ids.length || was.current.some((id, i) => id !== ids[i])) was.current = ids;
+  return was.current;
+}
+/** The same for arrows: one whose ends were only moved keeps its object, so it is not drawn anew for its name. */
+const labelledEdges = new WeakMap<Edge, Edge>();
+const withEdgeLabel = (e: Edge, ariaLabel: string): Edge => {
+  const was = labelledEdges.get(e);
+  if (was?.ariaLabel === ariaLabel) return was;
+  const out = { ...e, ariaLabel };
+  labelledEdges.set(e, out);
+  return out;
+};
+
 /** What the user has under their hands right now; an outside change leaves it alone until they let go. */
 function holds(nodes: BoardNode[]): Held | null {
   const placed = new Set<string>();
@@ -239,6 +258,7 @@ export function Board(props: Props) {
   const latest = useRef({ nodes, edges });
   latest.current = { nodes, edges };
   const { setViewport, getViewport, fitView, screenToFlowPosition } = useReactFlow();
+  const moving = useMovingLayer(canvasEl);
   const { centreOn, keepNewInView, revealIfHidden, revealFlowRect, jumpTo, clearOfPanel, clearOfReading, showBoth } = useBoardView(canvasEl, ui.leftOpen);
 
   /** Makes one item or arrow the selection; null leaves nothing selected. */
@@ -337,9 +357,9 @@ export function Board(props: Props) {
   // ---- what is selected ----
 
   const picked = useMemo(() => nodes.filter((n) => n.selected), [nodes]);
-  const selectedNodeIds = useMemo(() => picked.map((n) => n.id), [picked]);
+  const selectedNodeIds = useSameIds(useMemo(() => picked.map((n) => n.id), [picked]));
   // One source of truth for tree, canvas and inspector.
-  const selectedIds = useMemo(() => [...selectedNodeIds, ...edges.filter((e) => e.selected).map((e) => e.id)], [selectedNodeIds, edges]);
+  const selectedIds = useSameIds(useMemo(() => [...selectedNodeIds, ...edges.filter((e) => e.selected).map((e) => e.id)], [selectedNodeIds, edges]));
   /** The one selected item, when it is the only one; the arrows beside it do not count. */
   const one = picked.length === 1 ? picked[0] : null;
   const oneMedia = one?.type === "media" ? one : null;
@@ -411,7 +431,10 @@ export function Board(props: Props) {
   }, [view, nodes, edges, selectedIds, changes, transcripts, left, undoClaude]);
 
   // Screen readers hear an arrow by its ends ("Arrow: Memo → Golden Hour"), not by internal ids.
-  const flowEdges = useMemo(() => edges.map((e) => ({ ...e, ariaLabel: `Arrow: ${edgeLabel(nodes, e)}` })), [edges, nodes]);
+  const flowEdges = useMemo(() => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    return edges.map((e) => withEdgeLabel(e, `Arrow: ${edgeLabel(byId, e)}`));
+  }, [edges, nodes]);
   const flowNodes = useMemo(() => nodes.map(withAriaLabel), [nodes]);
 
   // ---- video and pins ----
@@ -527,7 +550,8 @@ export function Board(props: Props) {
     taken: () => new Set(mediaFiles(latest.current.nodes)),
     notify: ingest.show,
   });
-  const rows = useMemo(() => buildLayerTree(nodes, edges, inbox.items.length), [nodes, edges, inbox.items.length]);
+  const rowsRef = useRef<LayerRow[]>([]);
+  const rows = useMemo(() => (rowsRef.current = keepRows(rowsRef.current, buildLayerTree(nodes, edges, inbox.items.length))), [nodes, edges, inbox.items.length]);
   // While an older version is shown, the layers and the inspector are that version's.
   const oldRows = useMemo(() => buildLayerTree(hist.nodes, hist.edges, inbox.items.length), [hist.nodes, hist.edges, inbox.items.length]);
   const oldView = useMemo(() => inspectorView(hist.nodes, hist.edges, oldPicked), [hist.nodes, hist.edges, oldPicked]);
@@ -892,7 +916,8 @@ export function Board(props: Props) {
     void uncover().then((left) => left && !viewingRef.current && addPageCard(path, at));
   }, [uncover, addPageCard]);
   const placeIdea = (text: string) => void uncover().then((left) => left && !viewingRef.current && addWrittenMemo(text));
-  const { onConnect, onConnectEnd } = useConnectArrows(nodes, setEdges);
+  // One arrow a time (the other tools too go back to Select after one thing): L again for the next.
+  const { onConnect, onConnectEnd } = useConnectArrows(nodes, setEdges, toSelectTool);
   const drag = useCardDrag({ nodes, latest, setNodes, reveal, onPage: addToPage });
   const draw = useDrawTools({ tool: ui.tool, dispatch, latest, setNodes, setEdges, keepNewInView });
   // The emoji the Emoji tool places; picked in the toolbar.
@@ -939,6 +964,15 @@ export function Board(props: Props) {
     e.preventDefault();
     setCtxAt(new DOMRect(e.clientX, e.clientY, 0, 0));
   };
+  /** A right-click on the empty board: what can be done with the board itself, at that place. */
+  const [paneAt, setPaneAt] = useState<DOMRect | null>(null);
+  const closePane = useCallback(() => setPaneAt(null), []);
+  const onPaneContextMenu = (e: MouseEvent | React.MouseEvent) => {
+    e.preventDefault();
+    if (viewing) return;
+    select(null);
+    setPaneAt(new DOMRect(e.clientX, e.clientY, 0, 0));
+  };
   const onNodeContextMenu = (e: React.MouseEvent, node: BoardNode) => {
     if (!node.selected) select(node.id);
     openMenuAt(e);
@@ -972,12 +1006,21 @@ export function Board(props: Props) {
     return [
       ...items,
       { label: "Frame selection", hint: "⌥⌘G", onSelect: frameSelection },
+      ...(tidyIds(nodes).length > 0 ? [{ label: "Tidy up", onSelect: () => setNodes(tidyUp) }] : []),
       { label: "Zoom to selection", hint: "⇧2", onSelect: zoomToSelection },
       { label: "Copy as Markdown", onSelect: copySelection },
       "sep",
       deleteItem,
     ];
   };
+  const paneItems = (at: DOMRect): MenuItem[] => [
+    { label: "Paste", hint: "⌘V", disabled: !fs, onSelect: () => ingest.paste(screenToFlowPosition({ x: at.x, y: at.y })) },
+    { label: "Select all", hint: "⌘A", disabled: nodes.length === 0, onSelect: () => {
+      setNodes((ns) => ns.map((n) => (n.selected || n.hidden ? n : { ...n, selected: true })));
+      onFrames(focusSelectedNode);
+    } },
+    { label: "Zoom to fit", hint: "⇧1", disabled: nodes.length === 0, onSelect: () => void fitView({ duration: motion(220), padding: chromePadding(), maxZoom: 1 }) },
+  ];
   const contextItems = (): MenuItem[] => [
     ...pageItems(),
     ...(selectedSource && !livePage ? [{ label: "Open source link", onSelect: () => openInBrowser(selectedSource) }] : []),
@@ -1253,6 +1296,8 @@ export function Board(props: Props) {
     return <RightPanel view={view} onStyle={onStyle} arrows={arrowControls} claude={claudeView} pages={connections} color={fs ? { is: color, set: setColor } : undefined} live={liveSwitch} pins={pinList(view)} />;
   };
 
+  const barIds = ctxAt || livePage || (ui.tool !== "select" && ui.tool !== "hand") || picked.some((n) => n.dragging) ? NO_IDS : selectedNodeIds;
+
   return (
     <PagesContext.Provider value={pagesOf}>
     <div className="win">
@@ -1361,7 +1406,11 @@ export function Board(props: Props) {
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onInit={onInit}
-            onMoveEnd={(_, v) => VIEWPORTS.set(board.name, v)}
+            onMoveStart={moving.start}
+            onMoveEnd={(_, v) => {
+              moving.end();
+              VIEWPORTS.set(board.name, v);
+            }}
             onSelectionStart={clearTextSelection}
             onSelectionEnd={clearTextSelection}
             minZoom={ZOOM_MIN}
@@ -1383,6 +1432,7 @@ export function Board(props: Props) {
             onNodeDrag={drag.onNodeDrag}
             onNodeDragStop={drag.onNodeDragStop}
             onPaneClick={(e) => placeAt(e, null)}
+            onPaneContextMenu={onPaneContextMenu}
             onConnect={onConnect}
             connectionMode={ConnectionMode.Loose}
             onConnectEnd={onConnectEnd}
@@ -1408,8 +1458,9 @@ export function Board(props: Props) {
                 onLink={linkOut}
               />
             )}
-            <SelectionBar
-              nodeIds={ctxAt || livePage || (ui.tool !== "select" && ui.tool !== "hand") ? [] : selectedNodeIds}
+            {/* Put away while cards are dragged: it would only follow the hand, and it comes back where they land. */}
+            {barIds.length > 0 && <SelectionBar
+              nodeIds={barIds}
               source={selectedSource}
               onOpenSource={openInBrowser}
               onSaveMedia={selectedPage ? () => media.askFromCard(selectedPage) : undefined}
@@ -1422,10 +1473,11 @@ export function Board(props: Props) {
               moreItems={moreItems()}
               memoColor={barMemoColor}
               onMemoColor={onMemoColor}
-            />
+            />}
             {!viewing && <ZoomChip off={graph} />}
             {!viewing && <PinCard onDone={donePin} />}
           </ReactFlow>
+          {paneAt && <PopMenu anchor={paneAt} label="Board actions" onClose={closePane} items={paneItems(paneAt)} />}
           {ctxAt && picked.length === 0 && edges.some((x) => x.selected) && <PopMenu anchor={ctxAt} label="Arrow actions" onClose={closeCtx} items={[deleteItem]} />}
           {ctxAt && picked.length > 0 && <PopMenu anchor={ctxAt} label="Item actions" onClose={closeCtx} items={contextItems()} />}
           </LiveContext.Provider>

@@ -1,27 +1,27 @@
 /* The web panel (M12, look A): docked on the right, under the title bar. */
-.wp { position: fixed; top: var(--tb-h); right: 0; bottom: 0; z-index: 9; display: flex; flex-direction: column; background: var(--side); border-left: 1px solid #262626; color: var(--fg); }
+.wp { position: fixed; top: var(--tb-h); right: 0; bottom: 0; z-index: 9; display: flex; flex-direction: column; background: var(--side); border-left: 1px solid var(--line); color: var(--fg); }
 .wp:focus { outline: none; }
 .wp-bar { display: flex; align-items: center; gap: 4px; padding: 0 8px; height: 44px; flex: none; }
-.wp-second { height: 40px; border-bottom: 1px solid #262626; }
-.wp-b { height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--fg); font: inherit; white-space: nowrap; cursor: pointer; }
+.wp-second { height: 40px; border-bottom: 1px solid var(--line); }
+.wp-b { height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 0; border-radius: var(--r-m); background: none; color: var(--fg); font: inherit; white-space: nowrap; cursor: pointer; }
 .wp-b:hover:not(:disabled) { background: var(--row-hover); }
-.wp-b:disabled { color: #5f5f5f; cursor: default; }
+.wp-b:disabled { color: var(--fg-off); cursor: default; }
 .wp-b:focus-visible, .wp-seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
-.wp-b .ic { width: 15px; height: 15px; }
+.wp-b .ic { width: 16px; height: 16px; }
 .wp-b.wp-t { padding: 0 10px; background: var(--row-hover); font-size: 12.5px; }
 .wp-b.wp-t:hover:not(:disabled) { background: var(--row-sel); }
-.wp-b.wp-go { padding: 0 11px; background: var(--blue); color: #10151d; font-size: 12.5px; font-weight: 600; }
-.wp-b.wp-go:hover:not(:disabled) { background: #73aaf7; }
+.wp-b.wp-go { padding: 0 11px; background: var(--blue); color: var(--on-accent); font-size: 12.5px; font-weight: 600; }
+.wp-b.wp-go:hover:not(:disabled) { background: var(--blue-hover); }
 .wp-b.wp-go:disabled { background: var(--row-hover); }
-.wp-b.wp-go:disabled, .wp-b.wp-go:disabled:hover { color: #5f5f5f; }
-.wp-addr { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 7px; background: var(--field); font-size: 12.5px; color: var(--fg-2); }
-.wp-addr .ic { width: 13px; height: 13px; flex: none; }
+.wp-b.wp-go:disabled, .wp-b.wp-go:disabled:hover { color: var(--fg-off); }
+.wp-addr { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: var(--r-m); background: var(--field); font-size: 12.5px; color: var(--fg-2); }
+.wp-addr .ic { width: 16px; height: 16px; flex: none; }
 .wp-addr span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .wp-addr b { font-weight: 400; color: var(--fg); }
 .wp-addr[data-loading] { box-shadow: inset 0 -2px 0 var(--blue); }
 .wp-gap { flex: 1; }
-.wp-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--field); flex: none; }
-.wp-seg button { height: 24px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.wp-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-m); background: var(--field); flex: none; }
+.wp-seg button { height: 24px; padding: 0 12px; border: 0; border-radius: var(--r-m); background: none; color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: pointer; }
 .wp-seg button[aria-pressed="true"] { background: var(--row-sel); color: var(--fg); }
 .wp-view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .wp-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
@@ -48,12 +48,12 @@
 .logins p { font-size: 12.5px; line-height: 1.5; }
 .logins .dialog-error { margin: 0; }
 .login-find { display: flex; gap: 8px; }
-.login-find input, .login-find select { height: 32px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 8px; background: var(--field); color: var(--fg); font: inherit; min-width: 0; }
+.login-find input, .login-find select { height: 32px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: var(--r-m); background: var(--field); color: var(--fg); font: inherit; min-width: 0; }
 .login-find input { flex: 1; }
 .login-find select { max-width: 45%; }
 .login-find :focus-visible, .login-list input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-.login-list { height: 264px; overflow-y: auto; border: 1px solid var(--panel-edge); border-radius: 8px; padding: 4px; }
-.login-list label { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 6px; font-size: 13px; }
+.login-list { height: 264px; overflow-y: auto; border: 1px solid var(--panel-edge); border-radius: var(--r-m); padding: 4px; }
+.login-list label { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: var(--r-m); font-size: 13px; }
 .login-list label:hover { background: var(--row-hover); }
 .login-list input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--sel); }
 .login-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

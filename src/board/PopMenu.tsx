@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./icons";
 import { isolateModalKey } from "./uiState";
 
 export type MenuItem =
@@ -91,6 +92,7 @@ export function PopMenu({ anchor, items, onClose, align = "left", above = false,
   const style: React.CSSProperties = {
     ...(align === "left" ? { left: anchor.left } : { right: window.innerWidth - anchor.right }),
     ...(above ? { bottom: window.innerHeight - anchor.top + 6 } : { top: anchor.bottom + 6 }),
+    ...(above ? {} : { "--rise-dir": -1 }),
     transformOrigin: `${align === "left" ? "0" : "100%"} ${above ? "100%" : "0"}`,
   };
   return createPortal(
@@ -108,7 +110,7 @@ export function PopMenu({ anchor, items, onClose, align = "left", above = false,
             className={it.danger ? "is-danger" : undefined}
             onClick={() => { onClose(); it.onSelect(); }}
           >
-            <span className="pop-check">{it.checked ? "✓" : ""}</span>
+            <span className="pop-check">{it.checked && <Icon name="check" />}</span>
             <span className="pop-label">{it.label}</span>
             {it.hint && <kbd>{it.hint}</kbd>}
           </button>

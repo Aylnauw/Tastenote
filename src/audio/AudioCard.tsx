@@ -1,6 +1,7 @@
 // A sound card's body (M13, look A): play, the line to jump along, where it is and how long it is.
 // One card plays at a time, videos included (PlaybackContext).
 
+import { Icon } from "../board/icons";
 import { useContext, useEffect, useRef, useState } from "react";
 import { PlaybackContext } from "../video/PlaybackContext";
 import { lengthText } from "../video/playback";
@@ -103,9 +104,7 @@ export function AudioCard({ id, name, play, missing, copying, onLength }: Props)
       )}
       {/* The press also reaches the card and selects it: a card that is not selected does not keep playing. */}
       <button type="button" className={playing ? "audio-play is-playing nodrag nopan" : "audio-play nodrag nopan"} aria-label={playing ? `Pause ${name}` : `Play ${name}`} title={playing ? "Pause (Space)" : "Play (Space)"} disabled={!ready} onClick={() => toggle(id)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d={playing ? "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" : "M8 5.5v13l11-6.5z"} />
-        </svg>
+        <Icon name={playing ? "pause" : "play"} weight="fill" />
       </button>
       <div className="audio-rest">
         <div

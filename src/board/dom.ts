@@ -24,6 +24,19 @@ export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: r
 /** A duration in ms for moving the board; none under reduced motion. */
 export const motion = (ms: number) => (reducedMotion() ? 0 : ms);
 
+/** A ring in the accent color goes out from what was looked for, once, so the eye finds it where the board stops. */
+export function blink(el: HTMLElement | null) {
+  const at = reducedMotion() ? "0 0 0 4px" : "0 0 0 16px";
+  (el?.querySelector<HTMLElement>(".thumb, .audio") ?? el?.firstElementChild)?.animate(
+    [
+      { boxShadow: "0 0 0 0 var(--blue)", offset: 0.3 },
+      { boxShadow: "0 0 0 3px var(--blue)", offset: 0.45 },
+      { boxShadow: `${at} transparent`, offset: 1 },
+    ],
+    { duration: 700, easing: "ease-out" },
+  );
+}
+
 /** Nothing in particular has the keyboard focus. */
 export const focusIsFree = () => !document.activeElement || document.activeElement === document.body;
 
@@ -57,4 +70,5 @@ export function onBoardTarget(t: EventTarget | null): boolean {
 
 /** Whether the point of a pointer event is over the page that stands beside the board. */
 export const overDockedPage = (e: MouseEvent | TouchEvent | React.MouseEvent): boolean =>
-  "clientX" in e && document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.closest(".pvd"));
+  // Most boards have no page beside them, and a hit test of a full board takes about 10 ms.
+  document.getElementsByClassName("pvd").length > 0 && "clientX" in e && document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.closest(".pvd"));

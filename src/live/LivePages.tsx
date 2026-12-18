@@ -121,7 +121,6 @@ export function LivePages({ board, nodes, using, off, color, full, onFull, onLoa
   // In the same commit as the board's own move, so both reach the screen together.
   useLayoutEffect(() => {
     if (!ready || !dom) return;
-    document.documentElement.style.setProperty("--live-z", String(z));
     if (fullId !== undefined) return host.tell({ t: "view", at: { x: 0, y: TITLEBAR + BAR, w: win.w, h: win.h - TITLEBAR - BAR }, x: 0, y: 0, z: 1 });
     const at = boxOf(dom);
     host.tell({ t: "view", at, x, y, z });

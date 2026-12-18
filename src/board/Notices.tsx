@@ -3,18 +3,22 @@ import { changeTitle } from "../store/changes";
 import type { NotesUi } from "../wiki/useWiki";
 import { deletedText } from "./deleteNote";
 import { Icon } from "./icons";
+import { holdNotice } from "./noticeTimer";
 import type { ClaudeNote } from "./useClaudeNote";
 import type { Deleted } from "./useUndoSteps";
 
 /** What the app said about the last rename or Trash move of a board, and the ⌘Z that takes it back. */
 export type BoardNote = { text: string; error: boolean; at: number; action: "undo" | "redo" | null };
 
+/** Resting the pointer on a notice, or tabbing into it, keeps it. */
+const HOLD = { onPointerEnter: () => holdNotice(true), onPointerLeave: () => holdNotice(false), onFocus: () => holdNotice(true), onBlur: () => holdNotice(false) };
+
 /** What a page or the wiki has to say, with its Undo. */
 export function SaidNote({ say, className = "ingest-notice toast" }: { say: NotesUi["say"]; className?: string }) {
   if (!say) return null;
   const Box = className === "pv-toast" ? "div" : "p";
   return (
-    <Box className={className} role="status">
+    <Box className={className} role="status" {...HOLD}>
       <span>{say.text}</span>
       {say.undo && <button type="button" onClick={say.undo}>Undo</button>}
     </Box>
@@ -26,7 +30,7 @@ type Props = {
   notice?: string;
   /** A new board says how to start. */
   empty: boolean;
-  ingest: { notice: string | null; hover(on: boolean): void };
+  ingest: { notice: string | null };
   boardNote: BoardNote | null;
   onBoardUndo(dir: "undo" | "redo"): void;
   say: NotesUi["say"];
@@ -56,7 +60,7 @@ export function Notices(props: Props) {
 function aboveToolbar({ ingest, boardNote, onBoardUndo, say, viewing, deleted, claudeNote, onHold, onUndoClaude, onCloseClaude, onUndo }: Props): ReactNode {
   if (ingest.notice) {
     return (
-      <p className="ingest-notice" role="alert" onPointerEnter={() => ingest.hover(true)} onPointerLeave={() => ingest.hover(false)}>
+      <p className="ingest-notice" role="alert" {...HOLD}>
         {ingest.notice}
       </p>
     );
@@ -64,7 +68,7 @@ function aboveToolbar({ ingest, boardNote, onBoardUndo, say, viewing, deleted, c
   if (boardNote) {
     const { action } = boardNote;
     return (
-      <p className="ingest-notice toast" role={boardNote.error ? "alert" : "status"} key={boardNote.at}>
+      <p className="ingest-notice toast" role={boardNote.error ? "alert" : "status"} key={boardNote.at} {...HOLD}>
         <span>{boardNote.text}</span>
         {action && (
           <>
@@ -79,7 +83,7 @@ function aboveToolbar({ ingest, boardNote, onBoardUndo, say, viewing, deleted, c
     <>
       <SaidNote say={say} />
       {!viewing && deleted && (
-        <p className="ingest-notice toast" role="status" key={deleted.at}>
+        <p className="ingest-notice toast" role="status" key={deleted.at} {...HOLD}>
           <span>{deletedText(deleted.n, deleted.files)}</span>
           <button type="button" onClick={onUndo}>Undo</button>
           <kbd>⌘Z</kbd>

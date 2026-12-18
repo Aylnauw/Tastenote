@@ -1,3 +1,4 @@
+import { iconSvg } from "../board/icons";
 import { EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, hoverTooltip, keymap, WidgetType } from "@codemirror/view";
 import { claudeLines, type PageChange } from "../store/wikiChanges";
@@ -119,7 +120,7 @@ class Tick extends WidgetType {
     el.setAttribute("aria-label", this.on ? "Done" : "To do");
     if (this.readOnly) el.setAttribute("aria-disabled", "true");
     else el.title = "⌘L";
-    el.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.6 7.2l2.3 2.3 4.5-5"/></svg>';
+    el.innerHTML = iconSvg("check");
     return el;
   }
   ignoreEvent() {
@@ -192,7 +193,7 @@ class Lock extends WidgetType {
   toDOM() {
     const el = document.createElement("span");
     el.className = this.top ? "cm-lock cm-lock-top" : "cm-lock";
-    el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11h10v9H7zM9 11V8a3 3 0 016 0v3"/></svg>Read only';
+    el.innerHTML = `${iconSvg("lock")}Read only`;
     return el;
   }
 }

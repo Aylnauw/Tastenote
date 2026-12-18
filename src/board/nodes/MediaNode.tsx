@@ -119,13 +119,13 @@ function MediaCard({ id, data, selected }: NodeProps<Node<MediaData, "media">>) 
             <AudioCard id={id} name={data.name} play={data.play} missing={data.missing} copying={copying} onLength={(d) => setNodes((ns) => ns.map((n) => (n.id === id && n.type === "media" && n.data.duration !== d ? { ...n, data: { ...n.data, duration: d } } : n)))} />
           </div>
         )}
-        {!bare && !audio && <div className={data.missing ? "thumb is-missing" : "thumb"} style={{ width: w, height: h, background: failed ? "#2A2A2A" : undefined }}>
+        {!bare && !audio && <div className={data.missing ? "thumb is-missing" : "thumb"} style={{ width: w, height: h, background: failed ? "var(--field)" : undefined }}>
           {copying ? <span className="copying-label">Copying</span> : data.missing ? <span className="missing-label">Missing</span> : !failed && <img src={data.src} alt="" draggable={false} onLoad={onLoad} onError={() => setFailed(true)} />}
           {withVideo && data.play && <VideoLayer id={id} play={data.play} poster={data.src} still={pinning || aiming} onTime={(t, duration) => setShown({ t, duration, seen: true })} onSize={(w, h) => setVideoSize({ w, h })} />}
           {embed && player && <iframe className="player nodrag nopan" src={embed} title={titleOf(data.mdText) ?? "YouTube"} allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" />}
           {embed && (
             <button type="button" className={player ? "fno is-stop nodrag nopan" : "fno nodrag nopan"} aria-label={player ? "Stop the video" : "Play the video"} onClick={(e) => { e.stopPropagation(); setPlayer(!player); }} onDoubleClick={(e) => e.stopPropagation()}>
-              {player ? <Icon name="close" /> : <><i className="play" />Play</>}
+              {player ? <Icon name="close" /> : <><Icon name="play" weight="fill" />Play</>}
             </button>
           )}
           {grab && (
@@ -156,13 +156,13 @@ function MediaCard({ id, data, selected }: NodeProps<Node<MediaData, "media">>) 
               disabled={!data.play || !!data.missing || copying}
               onClick={(e) => { e.stopPropagation(); toggle(id); }}
             >
-              <i className={isPlaying ? "pause" : "play"} />
+              <Icon name={isPlaying ? "pause" : "play"} weight="fill" />
               {badgeText(frame, data.video.frames)}
             </button>
           )}
           {!data.video && data.frame && (
             <span className={data.playing ? "fno is-playing" : "fno"}>
-              <i className={data.playing ? "pause" : "play"} />
+              <Icon name={data.playing ? "pause" : "play"} weight="fill" />
               {data.frame}
             </span>
           )}

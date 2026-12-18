@@ -92,7 +92,14 @@ const fontOf = (n: GraphNode) => `${n.kind === "board" ? "600 12.5px" : "11.5px"
 let ruler: CanvasRenderingContext2D | null = null;
 /** A canvas that only measures text. */
 const measure = () => (ruler ??= document.createElement("canvas").getContext("2d")!);
-const FILL = { board: "#ececec", page: "#5b9bf5", card: "#9a9a9a", idea: "#f4e27a" } as const;
+/** A color token (tokens.css), for the canvas to draw with. */
+const ink = (token: string) => getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+let inks: ReturnType<typeof readInks> | null = null;
+const readInks = () => ({
+  board: ink("--fg"), page: ink("--blue"), card: ink("--graph-card"), idea: ink("--sticky-yellow"),
+  blue: ink("--blue"), red: ink("--red"), ground: ink("--canvas"), pointed: ink("--fg-2"),
+  line: ink("--graph-line"), line2: ink("--graph-line-2"), line3: ink("--graph-line-3"), name: ink("--graph-name"), words: ink("--fg"),
+});
 
 export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOpen, onConnect, onJoin, arrows, onClose, children }: Props) {
   const [data, setData] = useState<{ read: GraphBoard[]; cards: number } | null>(null);
@@ -358,6 +365,7 @@ export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOp
     el.height = size.h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
+    const c = (inks ??= readInks());
     const to = (id: string) => {
       const p = at.get(id)!;
       return { x: p.x * view.k + view.x, y: p.y * view.k + view.y };
@@ -370,7 +378,7 @@ export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOp
       const strong = !link && bright !== null && (a === bright || b === bright);
       const own = (e: readonly string[] | null | undefined) => !!e && edgeKey(a, b) === edgeKey(e[0], e[1]);
       const chosen = own(pickedEdge);
-      ctx.strokeStyle = chosen ? "#5b9bf5" : own(overEdge) ? "#a8a8a8" : strong ? "#5b9bf5" : lit || matches.size ? "#2b2b2b" : bright ? "#363636" : "#454545";
+      ctx.strokeStyle = chosen ? c.blue : own(overEdge) ? c.pointed : strong ? c.blue : lit || matches.size ? c.line3 : bright ? c.line2 : c.line;
       ctx.lineWidth = chosen ? 2.5 : own(overEdge) ? 2 : strong ? 1.6 : 1;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -388,12 +396,12 @@ export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOp
       // A gap around a dot that a lit line passes: a line that ends at it runs up to it.
       const joined = bright === null || n.id === bright || !!near.get(bright)?.has(n.id);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = "#1a1a1a";
+      ctx.fillStyle = c.ground;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r + 3, 0, Math.PI * 2);
       if (!joined && !pictureOf(n)) ctx.fill();
       ctx.globalAlpha = !on(n.id) ? 0.22 : aside(n.id) ? 0.5 : 1;
-      ctx.fillStyle = FILL[n.kind];
+      ctx.fillStyle = c[n.kind];
       const pic = pictureOf(n);
       const ring = n.id === current?.id || n.id === over || n.id === pickedNode?.id || pickedEdge?.includes(n.id);
       if (pic) {
@@ -405,7 +413,7 @@ export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOp
         ctx.drawImage(pic.img, p.x - w / 2, p.y - h / 2, w, h);
         ctx.restore();
         if (ring) {
-          ctx.strokeStyle = "#5b9bf5";
+          ctx.strokeStyle = c.blue;
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.roundRect(p.x - w / 2 - 4, p.y - h / 2 - 4, w + 8, h + 8, 7);
@@ -418,7 +426,7 @@ export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOp
       else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fill();
       if (ring) {
-        ctx.strokeStyle = "#5b9bf5";
+        ctx.strokeStyle = c.blue;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
@@ -434,16 +442,16 @@ export function GraphView({ fs, boards, wiki, ideas, looks, connect, start, onOp
       if (!seen(x, y, 200)) continue;
       ctx.font = `${l.bold ? "600 12.5px" : "11.5px"} -apple-system, BlinkMacSystemFont, sans-serif`;
       ctx.lineWidth = 4;
-      ctx.strokeStyle = "#1a1a1a";
+      ctx.strokeStyle = c.ground;
       ctx.strokeText(l.text, x, y);
-      ctx.fillStyle = aside(id) ? "#9a9a9a" : l.card ? "#c8c8c8" : "#ececec";
+      ctx.fillStyle = aside(id) ? c.card : l.card ? c.name : c.words;
       ctx.fillText(l.text, x, y);
     }
     if (link) {
       // The line being drawn, to the pointer or to the dot it would join.
       const p = to(link.from);
       const q = over && over !== link.from ? to(over) : link;
-      ctx.strokeStyle = over && over !== link.from && !joinable?.has(over) ? "#e5867a" : "#5b9bf5";
+      ctx.strokeStyle = over && over !== link.from && !joinable?.has(over) ? c.red : c.blue;
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();

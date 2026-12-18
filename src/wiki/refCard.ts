@@ -1,17 +1,10 @@
 import { EditorView, WidgetType } from "@codemirror/view";
+import { iconSvg } from "../board/icons";
 import type { MediaData } from "../board/types";
 import type { RefLook, RefLooks } from "./refs";
 
-const ICON: Record<MediaData["kind"] | "gone", string> = {
-  Video: "M3.5 5.5h17v13h-17zM10 9v6l5-3z",
-  Audio: "M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4",
-  Image: "M3.5 5.5h17v13h-17zM3.5 15.5l5-4.5 4 3.5 3-2.5 4.5 3.5M15.5 9.2h.01",
-  PSD: "M3.5 5.5h17v13h-17zM3.5 15.5l5-4.5 4 3.5 3-2.5 4.5 3.5M15.5 9.2h.01",
-  AI: "M3.5 5.5h17v13h-17zM3.5 15.5l5-4.5 4 3.5 3-2.5 4.5 3.5M15.5 9.2h.01",
-  Link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
-  gone: "M6.5 6.5l11 11M17.5 6.5l-11 11",
-};
-const icon = (kind: keyof typeof ICON) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[kind]}"/></svg>`;
+const ICON = { Video: "video", Audio: "audio", Image: "image", PSD: "image", AI: "image", Link: "link", gone: "close" } as const satisfies Record<MediaData["kind"] | "gone", string>;
+const icon = (kind: keyof typeof ICON) => iconSvg(ICON[kind]);
 
 /** The size a picture is drawn at: the same height for all, so a row of them sits on one line. */
 const HEIGHT = 132;

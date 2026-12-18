@@ -1,15 +1,14 @@
 /* Sound cards (M13, look A): 280×64. */
-.audio { box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 14px; border-radius: 10px; background: var(--field); box-shadow: 0 0 0 1px var(--panel-edge); }
+.audio { box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 14px; border-radius: var(--r-l); background: var(--field); box-shadow: 0 0 0 1px var(--panel-edge); }
 .audio.is-off { justify-content: center; font-size: 12px; color: var(--fg-2); }
 .audio-play { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--row-sel); color: var(--fg); cursor: pointer; }
-.audio-play:hover { background: #454545; }
-.audio-play:active { transform: scale(.95); }
-.audio-play.is-playing { background: var(--blue); color: #10151d; }
-.audio-play svg { width: 45%; height: 45%; fill: currentColor; }
+.audio-play:hover { background: var(--press); }
+.audio-play.is-playing { background: var(--blue); color: var(--on-accent); }
+.audio-play .ic { width: 16px; height: 16px; }
 .audio-play:focus-visible, .audio-line:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .audio-rest { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* The line is 4px; the place to press is 16px. */
-.audio-line { height: 16px; display: flex; align-items: center; border-radius: 4px; cursor: pointer; touch-action: none; }
+.audio-line { height: 16px; display: flex; align-items: center; border-radius: var(--r-s); cursor: pointer; touch-action: none; }
 .audio-track { width: 100%; height: 4px; border-radius: 2px; background: var(--row-sel); overflow: hidden; }
 .audio-track i { display: block; height: 100%; background: var(--blue); }
 .audio-times { display: flex; justify-content: space-between; font-size: 11.75px; line-height: 15px; color: var(--fg-3); font-variant-numeric: tabular-nums; }

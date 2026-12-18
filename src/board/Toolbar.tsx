@@ -55,7 +55,7 @@ export function Toolbar({ tool, onTool, emoji, onEmoji }: Props) {
                 title={`${t.label} (${t.key})`}
                 onClick={() => onTool(t.id)}
               >
-                <Icon name={t.id} />
+                <Icon name={t.id} weight={tool === t.id ? "fill" : "regular"} />
               </button>
             ))}
           </span>

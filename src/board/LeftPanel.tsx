@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { LeftTab } from "../wiki/useWiki";
 import { Icon } from "./icons";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -152,6 +152,32 @@ function BoardNameRow({ initial = "", open = true, placeholder, onSubmit, onDone
   );
 }
 
+/** One row of the open board's list. Drawn again only when something of its own changes, however long the list is. */
+const Row = memo(function Row({ row: r, selected, open, onToggle, onSelect }: { row: LayerRow; selected: boolean; open: boolean | null; onToggle(id: string): void; onSelect(row: LayerRow): void }) {
+  const body = (
+    <>
+      <Icon name={r.icon} />
+      <RowName label={r.label} />
+      {r.count != null && <em>{r.count}</em>}
+    </>
+  );
+  return (
+    <div className={["ly", selected ? "is-sel" : "", r.kind === "inbox" ? "dim" : ""].filter(Boolean).join(" ")} style={{ "--d": r.depth } as React.CSSProperties} data-row={r.id}>
+      <Caret open={open} onToggle={open === null ? undefined : () => onToggle(r.id)} />
+      {r.kind === "inbox" ? (
+        // Points at the waiting card on the canvas, where it is added (click, Enter or drag).
+        <button type="button" className="ly-main" title="Show the Inbox card" onClick={() => document.querySelector<HTMLElement>(".inbox-grab")?.focus()}>
+          {body}
+        </button>
+      ) : (
+        <button type="button" className="ly-main" aria-label={r.label.replace(/\s+/g, " ").trim()} aria-pressed={selected} onClick={() => onSelect(r)}>
+          {body}
+        </button>
+      )}
+    </div>
+  );
+});
+
 export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onKeys, onGraph, graphOpen, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected, tab, onTab, onNewPage, pages, ideas, openPages, pageOpen }: Props) {
   const parents = useMemo(() => new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : []))), [rows]);
   const view = useMemo(
@@ -169,12 +195,17 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
   const [deleting, setDeleting] = useState<({ id: string } & BoardCounts) | null>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
 
-  const toggle = (id: string) => {
-    const next = new Set(view.collapsed);
+  // Handlers that stay the same, so a row is not drawn again for them.
+  const now = useRef({ collapsed: view.collapsed, onCollapsedChange, onSelectRow });
+  now.current = { collapsed: view.collapsed, onCollapsedChange, onSelectRow };
+  const onToggle = useCallback((id: string) => {
+    const next = new Set(now.current.collapsed);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    onCollapsedChange(next);
-  };
+    now.current.onCollapsedChange(next);
+  }, []);
+  const onSelect = useCallback((row: LayerRow) => now.current.onSelectRow(row), []);
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   return (
     <aside className="left">
@@ -192,7 +223,7 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
         </button>
         {onGraph && (
           <button type="button" className={graphOpen ? "nav-btn is-on" : "nav-btn"} aria-pressed={!!graphOpen} onClick={onGraph}>
-            <Icon name="graph" />
+            <Icon name="graph" weight={graphOpen ? "fill" : "regular"} />
             <span>Graph</span>
           </button>
         )}
@@ -233,33 +264,9 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
                   <More of={b.name} onClick={(button) => setMenu({ id: b.id, anchor: button.getBoundingClientRect() })} />
                 </div>
               )}
-              {open && view.rows.map((r) => {
-                const sel = selectedIds.includes(r.id);
-                const cls = ["ly", sel ? "is-sel" : "", r.kind === "inbox" ? "dim" : ""].filter(Boolean).join(" ");
-                const hasKids = parents.has(r.id);
-                const body = (
-                  <>
-                    <Icon name={r.icon} />
-                    <RowName label={r.label} />
-                    {r.count != null && <em>{r.count}</em>}
-                  </>
-                );
-                return (
-                  <div key={r.id} className={cls} style={{ "--d": r.depth } as React.CSSProperties} data-row={r.id}>
-                    <Caret open={hasKids ? !view.collapsed.has(r.id) : null} onToggle={hasKids ? () => toggle(r.id) : undefined} />
-                    {r.kind === "inbox" ? (
-                      // Points at the waiting card on the canvas, where it is added (click, Enter or drag).
-                      <button type="button" className="ly-main" title="Show the Inbox card" onClick={() => document.querySelector<HTMLElement>(".inbox-grab")?.focus()}>
-                        {body}
-                      </button>
-                    ) : (
-                      <button type="button" className="ly-main" aria-label={r.label.replace(/\s+/g, " ").trim()} aria-pressed={sel} onClick={() => onSelectRow(r)}>
-                        {body}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+              {open && view.rows.map((r) => (
+                <Row key={r.id} row={r} selected={selected.has(r.id)} open={parents.has(r.id) ? !view.collapsed.has(r.id) : null} onToggle={onToggle} onSelect={onSelect} />
+              ))}
             </Fragment>
           );
         })}

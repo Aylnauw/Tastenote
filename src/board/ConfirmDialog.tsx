@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isolateModalKey } from "./uiState";
 
 type Props = {
@@ -58,7 +59,8 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }
     }
   };
 
-  return (
+  // On the body: inside the left panel its dimming would end at the right one.
+  return createPortal(
     <div className="dialog-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy.current) onCancel(); }}>
       <div ref={ref} className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-body">
         <h2 id="dialog-title">{title}</h2>
@@ -69,6 +71,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }
           <button type="button" className="dialog-btn danger" disabled={working} onClick={() => void confirm()}>{confirmLabel}</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -42,7 +42,9 @@ const Btn = ({ icon, label, onClick }: { icon: IconName; label: string; onClick:
 function chromeRects(): Rect[] {
   const canvas = document.querySelector(".react-flow")?.getBoundingClientRect();
   if (!canvas) return [];
-  return [...document.querySelectorAll(".toolbar, .zoom, aside.left, aside.right, header.titlebar")].map((el) => {
+  // By class: the browser keeps these lists, where a selector would walk every card of the board.
+  const chrome = ["toolbar", "zoom", "left", "right", "titlebar"].flatMap((c) => [...document.getElementsByClassName(c)]).filter((el) => el.matches(".toolbar, .zoom, aside, header"));
+  return chrome.map((el) => {
     const r = el.getBoundingClientRect();
     return { x: r.left - canvas.left - 6, y: r.top - canvas.top - 6, w: r.width + 12, h: r.height + 12 };
   });

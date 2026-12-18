@@ -1,0 +1,93 @@
+/* Every color, shadow, corner and timing of the app, by what it is for. The other stylesheets only use these.
+   Grays are even steps of lightness in oklch; the higher a surface lies, the lighter it is (Polish_spec.md, 2026-12-17). */
+:root {
+  /* Surfaces, from the board up: board and title bar, side panels, floating bars, menus, tooltips. */
+  --canvas: oklch(.218 0 0); --chrome: var(--canvas);
+  --side: oklch(.24 0 0);
+  --panel: oklch(.262 0 0);
+  --field: oklch(.285 0 0);
+  --menu: oklch(.305 0 0);
+  --chip: oklch(.345 0 0);
+  /* What the side panels and the search are made of: the board shows through, blurred. */
+  --glass: oklch(.262 0 0 / .62); --glass-dense: oklch(.262 0 0 / .88);
+  /* Words on the glass: a light picture behind it takes some of their contrast. */
+  --glass-fg-2: oklch(.797 0 0); --glass-fg-3: oklch(.757 0 0);
+  --scrim: oklch(0 0 0 / .5); --scrim-soft: oklch(0 0 0 / .35);
+  /* Hover and press lie over whatever is under them, so they read the same on every surface. */
+  --row-hover: oklch(1 0 0 / .065); --row-sel: oklch(1 0 0 / .13); --press: oklch(1 0 0 / .18);
+  --tint: oklch(1 0 0 / .03);
+  /* Lines: between parts of one surface, around a raised one, strong. */
+  --line: oklch(1 0 0 / .075); --panel-edge: oklch(1 0 0 / .1); --menu-edge: oklch(1 0 0 / .12); --sep: oklch(1 0 0 / .13);
+  --line-strong: oklch(.47 0 0); --frame-line: oklch(.36 0 0); --grid: oklch(.4 0 0);
+  --rim: oklch(1 0 0 / .3);
+  /* Words: main, second, third (4.5:1 or better up to a menu), switched off. */
+  --fg: oklch(.943 0 0); --fg-row: oklch(.877 0 0); --fg-2: oklch(.735 0 0); --fg-3: oklch(.675 0 0); --fg-off: oklch(.49 0 0);
+  --on-accent: oklch(.194 .018 259.7);
+  /* Accents: the one blue, what is taken away or skipped, done, people. */
+  --blue: oklch(.687 .149 257.2); --blue-hover: oklch(.732 .127 256.9); --blue-bg: oklch(.32 .045 259.4); --blue-line: oklch(.687 .149 257.2 / .45);
+  --red: oklch(.719 .119 28); --red-bg: oklch(.315 .038 26);
+  --green: oklch(.694 .154 152); --green-line: oklch(.694 .154 152 / .45);
+  --person: oklch(.725 .129 2.6);
+  --sel: oklch(.623 .188 259.8); --dot: oklch(.595 .123 286.5);
+  --mark: oklch(.889 .147 90.7 / .24); --mark-on: oklch(.889 .147 90.7 / .55); --mark-solid: oklch(.853 .134 87.5);
+  --white: oklch(1 0 0); --black: oklch(0 0 0);
+  --switch-off: oklch(.41 0 0);
+  /* The window's three lights, where macOS does not draw them. */
+  --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+  /* The graph's dots and lines, drawn on a canvas. */
+  --graph-card: oklch(.69 0 0); --graph-name: oklch(.84 0 0); --graph-line: oklch(.39 0 0); --graph-line-2: oklch(.33 0 0); --graph-line-3: oklch(.289 0 0);
+
+  /* On the board. Note and pen colors are the user's (2026-12-16) and stay as they were given. */
+  --wire: oklch(.917 0 0);
+  --paper-ink: oklch(.2 0 0); --paper-ink-2: oklch(0 0 0 / .62);
+  --sticky-blue: #94C1F7; --sticky-purple: #BFB4F9; --sticky-yellow: #F4E27A;
+  --sticky-orange: #F8C184; --sticky-red: #F3A298; --sticky-pink: #F5B4D3; --sticky-teal: #8FD9D0; --sticky-green: #AEDB9B; --sticky-gray: #D2D1CD;
+  --ink-gray: #8C8C8C; --ink-red: #E5867A; --ink-orange: #EFA463; --ink-yellow: #F4E27A;
+  --ink-green: #7FC994; --ink-blue: #6FA8F7; --ink-purple: #AFA2F7;
+  /* Badges on a picture. */
+  --badge: oklch(.21 0 0 / .84); --badge-hover: oklch(.31 0 0 / .94);
+  /* What lies on a light board. */
+  --light-1: oklch(.239 0 0); --light-2: oklch(.41 0 0); --light-wire: oklch(.289 0 0);
+  --light-line: oklch(0 0 0 / .3); --light-edge: oklch(0 0 0 / .18); --light-hover: oklch(0 0 0 / .08); --light-tint: oklch(0 0 0 / .02); --light-hint: oklch(0 0 0 / .62);
+
+  /* Two shadows, the light always from above: something lying on the board or a knob, and something floating over it. */
+  --shadow-1: 0 1px 2px oklch(0 0 0 / .3), 0 2px 5px oklch(0 0 0 / .16);
+  --shadow-2: inset 0 .5px 0 oklch(1 0 0 / .07), 0 2px 4px oklch(0 0 0 / .18), 0 6px 12px oklch(0 0 0 / .18), 0 16px 32px oklch(0 0 0 / .26);
+
+  /* Three corners: small parts, controls and rows, floating surfaces and cards. A control inside a bar is 4px in: 12 - 4 = 8. */
+  --r-s: 5px; --r-m: 8px; --r-l: 12px;
+
+  /* Time: press and hover, menus and popovers, panels, the bars that make way for a panel, what lands with a spring; the breathing of a name that loads. */
+  --dur-press: 120ms; --dur-pop: 180ms; --dur-panel: 280ms; --dur-move: 280ms; --dur-spring: 340ms; --dur-breath: 1100ms;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-breath: cubic-bezier(.45, 0, .55, 1);
+  /* A spring of bounce .15 (Apple's scale, WWDC23), for things that land: a card let go, the sliding thumb, a switch. Only on place and
+     scale, and only in transitions: WebKit leaves an animation that runs on linear() at the value of a late frame (cards stayed at 20%). */
+  --spring: linear(0, .046, .154, .286, .421, .547, .657, .748, .821, .877, .919, .95, .972, .987, .996, 1.002, 1.005, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1.003, 1);
+  /* How far things move: where an opening one starts, a button under the finger, its icon, a card in the hand, a closing panel. */
+  --from: .96; --rise: 4px; --pressed: .97; --pressed-icon: .9; --held: 1.02; --aside: 24px;
+  /* Anything that answers the pointer. */
+  --t-control: background-color var(--dur-press) var(--ease), border-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease), opacity var(--dur-press) var(--ease), scale var(--dur-press) var(--ease);
+
+  --tb-h: 46px; --left-w: 248px; --right-w: 288px; --tool-b: 20px;
+}
+
+/* Less motion: nothing changes place or size, what opens fades in, and color still answers the pointer. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-pop: 120ms; --dur-panel: 120ms; --dur-move: 0ms; --dur-spring: 0ms; --dur-breath: 0ms;
+    --spring: var(--ease);
+    --from: 1; --rise: 0px; --pressed: 1; --pressed-icon: 1; --held: 1; --aside: 0px;
+  }
+}
+
+/* The one entrance. scale and translate are apart from transform, so it works on things a transform already places. */
+@keyframes appear { from { opacity: 0; scale: var(--from); translate: 0 calc(var(--rise) * var(--rise-dir, 1)); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+button { transition: var(--t-control); }
+button:not(:disabled):active { scale: var(--pressed); }
+button > .ic { transition: scale var(--dur-press) var(--ease); }
+button:not(:disabled):active > .ic { scale: var(--pressed-icon); }
+/* Opened from the keyboard or as a context menu: there at once (openedBy.ts). */
+:is([data-by="key"], [data-by="menu"]) :is(.ly-menu, .mcp-pop, .hist, .emoji-pick, .dialog, .dialog-scrim, .sm) { animation-duration: 0s; }

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
  * The first tooltip waits 450 ms; moving to a neighbour within 600 ms shows the next at once (Figma, Linear).
  * While shown, the element's `title` is parked in `data-tip` so the native bubble never doubles it.
  */
-type Tip = { text: string; key?: string; x: number; y: number; below: boolean };
+type Tip = { text: string; key?: string; x: number; y: number; below: boolean; warm: boolean };
 
 const FIRST_DELAY = 450;
 const WARM_FOR = 600;
@@ -21,6 +21,8 @@ export function TooltipLayer() {
   const target = useRef<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const warmUntil = useRef(0);
+  /** Pressed: it has done what its tip would say, and its tip would lie over what it opened. Until the pointer leaves it. */
+  const pressed = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const restore = () => {
@@ -37,18 +39,20 @@ export function TooltipLayer() {
       restore();
       setTip(null);
     };
-    const show = (el: HTMLElement) => {
+    const show = (el: HTMLElement, warm: boolean) => {
       if (!el.isConnected || target.current !== el) return;
       const raw = el.dataset.tip;
       if (!raw) return;
       const r = el.getBoundingClientRect();
       // Controls near the top of the window open their tip below; everything else above.
       const below = r.top < 80;
-      setTip({ ...splitShortcut(raw), x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below });
+      setTip({ ...splitShortcut(raw), x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, below, warm });
     };
     const over = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
       const el = (e.target as Element | null)?.closest<HTMLElement>("[title], [data-tip]");
+      if (el !== pressed.current) pressed.current = null;
+      else if (el) return;
       if (el === target.current) return;
       const wasShowing = target.current != null;
       hide(wasShowing);
@@ -59,10 +63,13 @@ export function TooltipLayer() {
       el.removeAttribute("title");
       target.current = el;
       const warm = performance.now() < warmUntil.current;
-      timer.current = window.setTimeout(() => show(el), warm ? 0 : FIRST_DELAY);
+      timer.current = window.setTimeout(() => show(el, warm), warm ? 0 : FIRST_DELAY);
     };
     const leaveWindow = (e: PointerEvent) => { if (!e.relatedTarget) hide(true); };
-    const down = () => hide(false);
+    const down = (e: PointerEvent) => {
+      hide(false);
+      pressed.current = (e.target as Element | null)?.closest<HTMLElement>("[title], [data-tip]") ?? null;
+    };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") hide(false); };
     const scroll = () => hide(false);
     document.addEventListener("pointerover", over, true);
@@ -97,7 +104,7 @@ export function TooltipLayer() {
   return (
     <div
       ref={ref}
-      className={tip.below ? "tip is-below" : "tip"}
+      className={`tip${tip.below ? " is-below" : ""}${tip.warm ? " is-warm" : ""}`}
       role="tooltip"
       style={{ left: tip.x + dx, top: tip.y }}
     >

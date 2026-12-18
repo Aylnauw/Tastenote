@@ -23,13 +23,14 @@ export const LiveButton = ({ icon, label, off, onClick }: { icon: IconName; labe
 
 /** A page on the board: a see-through box over the live page behind it, with its title and buttons above. */
 export function LiveNode({ id, data, selected }: NodeProps<Node<MediaData, "media">>) {
-  const { setNodes, getNode, getZoom } = useReactFlow<BoardNode>();
+  const { setNodes, getNode } = useReactFlow<BoardNode>();
   const act = useContext(LiveContext);
   const key = keyOf(act?.board ?? "", id, data);
   const page = useLive((s) => s.pages[key]);
   const awake = useLive((s) => s.awake.has(key));
   const [w, h] = [data.tw, Math.round(data.tw * data.ar)];
-  const roomy = useViewportStore((s) => w * s.transform[2] >= ROOM);
+  const zoom = useViewportStore((s) => s.transform[2]);
+  const roomy = w * zoom >= ROOM;
   const shown = shownOf(data);
   const site = siteOf((!shown.video && page?.url) || data.source || "");
   const go = (action: string) => liveHost()?.tell({ t: "go", id: key, action });
@@ -38,7 +39,7 @@ export function LiveNode({ id, data, selected }: NodeProps<Node<MediaData, "medi
     e.stopPropagation();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
-    const [x0, y0, zoom] = [e.clientX, e.clientY, getZoom()];
+    const [x0, y0] = [e.clientX, e.clientY];
     const to = (ev: PointerEvent, resizing: boolean) => {
       let tw = Math.max(MIN_W, Math.round(w + (ev.clientX - x0) / zoom));
       let th = Math.max(MIN_H, Math.round(h + (ev.clientY - y0) / zoom));
@@ -64,7 +65,7 @@ export function LiveNode({ id, data, selected }: NodeProps<Node<MediaData, "medi
   };
   const failed = page?.failed && !page.loading ? page.failed : null;
   return (
-    <div className={selected ? "live is-selected" : "live"} style={{ width: w, height: h }} data-live={id} data-awake={awake && !failed ? "" : undefined}>
+    <div className={selected ? "live is-selected" : "live"} style={{ width: w, height: h, "--live-z": zoom } as React.CSSProperties} data-live={id} data-awake={awake && !failed ? "" : undefined}>
       <div className="live-bar" style={{ width: `calc(${w}px * var(--live-z, 1))` }}>
         <span className="live-name" title="Double-click to open in the side panel" onDoubleClick={(e) => { e.stopPropagation(); act?.panel(id); }} data-loading={page?.loading ? "" : undefined}>
           <b>{page?.title || titleOf(data.mdText) || site}</b>

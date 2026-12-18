@@ -7,6 +7,7 @@ import type { Rect } from "./geometry";
 import { removeSelection } from "./model/edit";
 import { changeKind, emptyHistory, type History, record, redo, stepResult, takeOutside, undo } from "./model/history";
 import { nodeRect } from "./model/rects";
+import { NOTICE_MS, useNoticeTimer } from "./noticeTimer";
 import type { BoardNode } from "./types";
 
 /** What a save would write; equal text means there is nothing to save (selection, measuring). */
@@ -126,11 +127,7 @@ export function useUndoSteps(opts: Opts) {
     return true;
   }, [latest, setNodes, setEdges]);
 
-  useEffect(() => {
-    if (!deleted) return;
-    const t = setTimeout(() => setDeleted(null), 4000);
-    return () => clearTimeout(t);
-  }, [deleted]);
+  useNoticeTimer(deleted, NOTICE_MS, () => setDeleted(null));
 
   return { recordStep, recordOutside, markRestore, step, deleteSelection, deleted };
 }

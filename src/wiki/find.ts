@@ -1,5 +1,6 @@
 import { type EditorState, type Extension, Prec, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, keymap, type Panel, showPanel } from "@codemirror/view";
+import { iconSvg } from "../board/icons";
 import { nfc } from "../store/text";
 
 // ⌘F in a page. The bar sits at the top of the page; matches are marked, and the one it stands at
@@ -42,8 +43,6 @@ export const standing = (state: EditorState): Hit | null => {
   return v?.hits[v.at] ?? null;
 };
 
-const ICON = { up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", close: "M6 6l12 12M18 6L6 18" };
-
 function bar(view: EditorView): Panel {
   const dom = document.createElement("div");
   dom.className = "cm-find";
@@ -56,18 +55,18 @@ function bar(view: EditorView): Panel {
   input.value = view.state.field(finding)?.query ?? "";
   const count = dom.appendChild(document.createElement("small"));
   count.setAttribute("role", "status");
-  const button = (label: string, path: string, on: () => void) => {
+  const button = (label: string, icon: Parameters<typeof iconSvg>[0], on: () => void) => {
     const b = dom.appendChild(document.createElement("button"));
     b.type = "button";
     b.title = label;
     b.setAttribute("aria-label", label);
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+    b.innerHTML = iconSvg(icon);
     b.onclick = on;
     return b;
   };
-  const up = button("Previous match", ICON.up, () => step(view, -1));
-  const down = button("Next match", ICON.down, () => step(view, 1));
-  button("Close", ICON.close, () => closeFind(view));
+  const up = button("Previous match", "chevUp", () => step(view, -1));
+  const down = button("Next match", "chev", () => step(view, 1));
+  button("Close", "close", () => closeFind(view));
   input.oninput = () => look(view, input.value);
   dom.onkeydown = (e) => {
     // Enter and Escape that end a Korean syllable are not ours.

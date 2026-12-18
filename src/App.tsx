@@ -8,6 +8,7 @@ import { stressNodes } from "./board/stress";
 import { type AutoCommit, commitUserChanges, createAutoCommit, touching } from "./store/autoCommit";
 import { mediaQueue, setMediaFs } from "./media/store";
 import { menuHistory } from "./board/menuHistory";
+import { useNoticeTimer } from "./board/noticeTimer";
 import { createBoardUndo, type Said, untrashErrorText } from "./store/boardUndo";
 import { listen } from "@tauri-apps/api/event";
 import { boardCounts, createUntitled, emptyScan, listBoards, type LoadedBoard, loadBoard, renameOpenBoard, renameOtherBoard, type SaveGuard, openNextAfterTrash, startup, trashOpenBoard } from "./store/boards";
@@ -168,11 +169,7 @@ export default function App() {
   const [pageFailed, setPageFailed] = useState(false);
   const [naming, setNaming] = useState<Naming | null>(null);
   const [say, setSay] = useState<NotesUi["say"]>(null);
-  useEffect(() => {
-    if (!say) return;
-    const t = setTimeout(() => setSay(null), 8000);
-    return () => clearTimeout(t);
-  }, [say]);
+  useNoticeTimer(say, 8000, () => setSay(null));
   const conflictRef = useRef(false);
   const [frozen, setFrozen] = useState(false);
   /** What was typed on the open page is on disk; false (and "Not saved" shows) when it could not be. */
@@ -468,11 +465,7 @@ export default function App() {
     said(r.text, r.error, r.error ? null : dir === "undo" ? "redo" : "undo");
     return true;
   }, [boardUndo]);
-  useEffect(() => {
-    if (!boardNote) return;
-    const t = setTimeout(() => setBoardNote(null), 8000);
-    return () => clearTimeout(t);
-  }, [boardNote]);
+  useNoticeTimer(boardNote, 8000, () => setBoardNote(null));
 
   useEffect(() => setMediaFs(fs), [fs]);
   // What cards of any board look like, for the references on pages.

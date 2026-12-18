@@ -18,6 +18,9 @@ describe("uiReducer", () => {
 });
 
 describe("keyToTool", () => {
+  it("has no Emoji tool since 1.1.5: E picks nothing", () => {
+    expect(keyToTool({ key: "e", code: "KeyE" })).toBeNull();
+  });
   it("maps v and h", () => {
     expect(keyToTool({ key: "v" })).toBe("select");
     expect(keyToTool({ key: "V" })).toBe("select");

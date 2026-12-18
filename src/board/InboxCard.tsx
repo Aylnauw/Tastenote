@@ -16,7 +16,7 @@ type Props = {
   inert?: boolean;
   items: InboxItem[];
   /** Puts the item on the canvas at `at` (flow coordinates). `free`: placed by click or key, so it goes to open space and joins no frame. */
-  onTake(item: InboxItem, at: XYPosition, free?: boolean | "nudge"): void;
+  onTake(item: InboxItem, at: XYPosition, free?: boolean | "nudge"): Promise<void> | void;
 };
 
 /** Floating inbox widget for items waiting to go on the board; hidden when there are none. */
@@ -84,12 +84,16 @@ function Widget({ item, count, onTake }: { item: InboxItem; count: number; onTak
 
   // A press that does not move (or Enter / Space) places the item in the middle of the visible canvas.
   const downAt = useRef<XYPosition | null>(null);
-  const placeInView = () => {
+  const viewMiddle = (): XYPosition | null => {
     const canvas = el.current?.offsetParent;
-    if (!canvas) return;
+    if (!canvas) return null;
     const r = canvas.getBoundingClientRect();
     const { left: pl, right: pr } = coveredSides(canvas.parentElement ?? canvas);
-    onTake(item, screenToFlowPosition({ x: r.left + pl + (r.width - pl - pr) / 2, y: r.top + r.height / 2 }), true);
+    return screenToFlowPosition({ x: r.left + pl + (r.width - pl - pr) / 2, y: r.top + r.height / 2 });
+  };
+  const placeInView = (which: InboxItem = item) => {
+    const at = viewMiddle();
+    if (at) return onTake(which, at, true);
   };
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -110,7 +114,7 @@ function Widget({ item, count, onTake }: { item: InboxItem; count: number; onTak
     const d = downAt.current;
     downAt.current = null;
     if (d && Math.hypot(p.x - d.x, p.y - d.y) < 4) {
-      placeInView();
+      void placeInView();
       return;
     }
     const card = el.current;
@@ -141,7 +145,7 @@ function Widget({ item, count, onTake }: { item: InboxItem; count: number; onTak
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
           e.stopPropagation();
-          placeInView();
+          void placeInView();
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

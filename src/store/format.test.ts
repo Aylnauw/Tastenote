@@ -415,6 +415,39 @@ describe("fromFiles cleanup", () => {
     }
   });
 
+  it("keeps custom #RRGGBB colors on notes, text and pen strokes through a save", () => {
+    const nodes = [
+      { id: "n", type: "memo", position: { x: 0, y: 0 }, data: { text: "", author: "A", color: "#12AB34" } },
+      { id: "t", type: "memo", position: { x: 0, y: 0 }, data: { text: "t", author: "A", look: "text", ink: "#FF00AA" } },
+      { id: "p", type: "ink", position: { x: 0, y: 0 }, data: { points: [0, 0, 1, 1], vw: 1, vh: 1, ink: "#0000FF" } },
+    ] as BoardNode[];
+    const back = reload(nodes, []);
+    expect(back.nodes.map((n) => (n.data as { color?: string; ink?: string }).color ?? (n.data as { ink?: string }).ink)).toEqual(["#12AB34", "#FF00AA", "#0000FF"]);
+  });
+
+  it("keeps a shape's form and fill and the text marks of notes, text and shapes", () => {
+    const nodes = [
+      { id: "s", type: "memo", position: { x: 0, y: 0 }, data: { text: "s", author: "A", look: "shape", form: "bubble", fill: "solid", bold: true, align: "left", font: "serif", size: "large" } },
+      { id: "n", type: "memo", position: { x: 0, y: 0 }, data: { text: "n", author: "A", italic: true, under: true, size: "xlarge" } },
+      { id: "t", type: "memo", position: { x: 0, y: 0 }, data: { text: "t", author: "A", look: "text", font: "hand", form: "star" } },
+    ] as BoardNode[];
+    const back = reload(nodes, []);
+    expect(back.nodes[0].data).toEqual({ text: "s", author: "A", look: "shape", form: "bubble", fill: "solid", bold: true, align: "left", font: "serif", size: "large" });
+    expect(back.nodes[1].data).toEqual({ text: "n", author: "A", italic: true, under: true, size: "xlarge" });
+    // A text has no form.
+    expect(back.nodes[2].data).toEqual({ text: "t", author: "A", look: "text", font: "hand" });
+  });
+
+  it("keeps a lock, and a card's flip and black and white", () => {
+    const nodes = [
+      { id: "n", type: "memo", position: { x: 0, y: 0 }, draggable: false, deletable: false, data: { text: "n", author: "A" } },
+    ] as BoardNode[];
+    const back = reload(nodes, []);
+    expect(back.nodes[0]).toMatchObject({ draggable: false, deletable: false });
+    const once = load(board([{ id: "m", type: "media", file: "a.png", tw: 100, ar: 1, flip: true, gray: true, position: { x: 0, y: 0 } }]));
+    expect(once.nodes[0].data).toMatchObject({ flip: true, gray: true });
+  });
+
   it("keeps text, shape and pen styles, dropping defaults and unknown values", () => {
     const nodes: BoardNode[] = [
       { id: "t", type: "memo", position: { x: 0, y: 0 }, data: { text: "t", author: "A", look: "text" } },

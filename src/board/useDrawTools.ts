@@ -2,10 +2,10 @@ import { type Dispatch, type MutableRefObject, type SetStateAction, useState } f
 import { type Edge, useReactFlow, type XYPosition } from "@xyflow/react";
 import type { BoardState } from "../store/live";
 import { askFrameName } from "./nodes/FrameNode";
-import { makeInk, makeMemo, MIN_SIZE } from "./model/edit";
+import { makeInk, makeMemo, MIN_SIZE, setStyle } from "./model/edit";
 import { adoptInto, makeFrame, reparent, sortParentsFirst } from "./model/frames";
 import { deselect } from "./model/selection";
-import type { BoardNode } from "./types";
+import type { BoardNode, ShapeForm } from "./types";
 import type { Tool, UiAction } from "./uiState";
 
 type Opts = {
@@ -15,13 +15,15 @@ type Opts = {
   setNodes: Dispatch<SetStateAction<BoardNode[]>>;
   setEdges: Dispatch<SetStateAction<Edge[]>>;
   keepNewInView(): void;
+  /** The outline new shapes take, picked over the toolbar. */
+  form?: ShapeForm;
 };
 
 /** A press that starts on the canvas, not on something that floats over it. */
 const onCanvas = (t: Element) => !!t.closest(".react-flow") && !t.closest(".react-flow__panel");
 
 /** The tools that draw with a drag on the canvas, even over cards: Frame, Shape and Pen. */
-export function useDrawTools({ tool, dispatch, latest, setNodes, setEdges, keepNewInView }: Opts) {
+export function useDrawTools({ tool, dispatch, latest, setNodes, setEdges, keepNewInView, form = "rect" }: Opts) {
   const { screenToFlowPosition } = useReactFlow();
   /** The rectangle of a frame or a shape being drawn, in window px. */
   const [draft, setDraft] = useState<{ from: XYPosition; to: XYPosition } | null>(null);
@@ -46,7 +48,8 @@ export function useDrawTools({ tool, dispatch, latest, setNodes, setEdges, keepN
   // A drag draws the shape at that size (FigJam); a click places the default size there.
   const addShape = (a: XYPosition, b: XYPosition, dragged: boolean) => {
     setNodes((ns) => {
-      const base = makeMemo(dragged ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : b, ns, undefined, "shape");
+      const made = makeMemo(dragged ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : b, ns, undefined, "shape");
+      const base = form === "rect" ? made : setStyle([made], made.id, { form })[0];
       const shape = dragged
         ? { ...base, position: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, width: Math.max(MIN_SIZE.memo, Math.abs(b.x - a.x)), height: Math.max(MIN_SIZE.memo, Math.abs(b.y - a.y)) }
         : base;

@@ -26,3 +26,15 @@ export async function listInbox(): Promise<InboxEntry[]> {
 export async function takeInbox(board: string, id: string): Promise<Taken> {
   return invoke<Taken>("inbox_take", { board, id, today: today() });
 }
+
+/** Moves an Inbox item (and its md) to the Trash (1.1.5). */
+export async function trashInbox(item: { from: "icloud" | "board"; file: string }, board: string): Promise<void> {
+  return invoke("inbox_trash", { from: item.from, board, id: item.file });
+}
+
+/** Shows an Inbox item in Finder, or with no item the iCloud Inbox folder. */
+export async function revealInbox(board: string, item?: { from: "icloud" | "board"; file: string }): Promise<void> {
+  const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+  const path = await invoke<string>("inbox_path", { from: item?.from ?? "icloud", board, id: item?.file ?? null });
+  await revealItemInDir(path);
+}

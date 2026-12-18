@@ -13,7 +13,7 @@ import "./live.css";
 
 /** What of the app's can lie over a page and takes the pointer there. */
 const OVER = [
-  ".titlebar", ".toolbar", ".zoom", ".ctx", ".side:not(.is-closed)", ".inbox", ".wp", ".pvd", ".live-full", ".live-grip", ".live .hdl-on", ".search-scrim", ".dialog-scrim", ".emoji-pick",
+  ".titlebar", ".toolbar", ".zoom", ".ctx", ".side:not(.is-closed)", ".inbox", ".wp", ".pvd", ".live-full", ".live-grip", ".live .hdl-on", ".search-scrim", ".dialog-scrim", ".shape-pick",
   "[role=menu]", "[role=dialog]", "[role=alertdialog]", "[role=status]:not(.live-none)",
   ".react-flow__node-memo", ".react-flow__node-comment", ".react-flow__node-page", ".react-flow__resize-control",
 ].join(", ");

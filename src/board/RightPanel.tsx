@@ -2,7 +2,8 @@ import { BOARD_COLORS } from "./boardColor";
 import { Icon } from "./icons";
 import { type InspectorView, mediaFacts } from "./inspector";
 import { type ScreenName, SCREEN_NAMES, screenOf } from "../live/live";
-import { Segments, StyleControls } from "./StyleControls";
+import { PictureColors } from "./PictureColors";
+import { CustomColors, Segments, StyleControls } from "./StyleControls";
 import type { StylePatch } from "./model/edit";
 import type { ReactNode } from "react";
 
@@ -21,10 +22,14 @@ export type RightPanelProps = {
   /** The board's color, when it can be changed. */
   color?: { is: string; set(color: string): void };
   /** Whether the selected link lives on the board as its page; absent where it cannot. */
+  /** Place, size and lock of one item, or align and lock of many (1.1.5). */
+  props?: ReactNode;
+  /** One line above the toolbar ("Copied #AABBCC"). */
+  onNotice?: (text: string) => void;
   live?: { on: boolean; set(on: boolean): void; size(screen: ScreenName): void; /** On a video's link: the video alone, or its whole page. */ video?: { whole: boolean; set(whole: boolean): void } };
 };
 
-export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, live }: RightPanelProps) {
+export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, live, onNotice, props }: RightPanelProps) {
   if (view.kind === "summary") {
     return (
       <aside className="right">
@@ -43,6 +48,7 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, 
                 <button key={c.name} type="button" role="radio" aria-checked={color.is === c.color} aria-label={c.name} title={c.name} style={{ background: c.color }} onClick={() => color.set(c.color)} />
               ))}
             </div>
+            <CustomColors label="Board color" value={BOARD_COLORS.some((c) => c.color === color.is) ? undefined : color.is} onPick={color.set} />
           </>
         )}
         {pages}
@@ -54,6 +60,7 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, 
     return (
       <aside className="right">
         <div className="insp-kicker">{view.ids.length} selected</div>
+        {props}
         {arrows}
       </aside>
     );
@@ -65,6 +72,7 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, 
         {/* A memo or comment shows its whole text here (up to eight lines); the canvas may cut it. */}
         <div className={view.node?.type === "memo" || view.type === "Comment" ? "insp-name is-text" : "insp-name"}>{view.label}</div>
         {view.node && <StyleControls node={view.node} onStyle={onStyle} />}
+        {props}
         {arrows}
         {claude}
       </aside>
@@ -76,7 +84,7 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, 
     <aside className="right">
       <div className="insp-kicker">Selected · {d.kind}</div>
       {d.src && !d.copying && (
-        <div className="insp-thumb">
+        <div className={["insp-thumb", d.flip && "is-flip", d.gray && "is-gray"].filter(Boolean).join(" ")}>
           <img src={d.src} alt="" />
         </div>
       )}
@@ -104,7 +112,9 @@ export function RightPanel({ view, onStyle, arrows, claude, pins, pages, color, 
           )}
         </>
       )}
+      {!d.copying && props}
       {!d.copying && pages}
+      {d.src && !d.copying && !d.missing && d.kind !== "Audio" && <PictureColors src={d.src} onCopied={(t) => onNotice?.(t)} />}
       {facts.length > 0 && (
         <dl className="facts">
           {facts.map(([k, v]) => (

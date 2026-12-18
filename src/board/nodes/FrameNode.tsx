@@ -17,7 +17,7 @@ export function askFrameName(frameId: string) {
   });
 }
 
-export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "frame">>) {
+export function FrameNode({ id, data, selected, draggable }: NodeProps<Node<FrameData, "frame">>) {
   const dropId = useContext(DropContext);
   const showHandles = useShowHandles(selected);
   const { setNodes } = useReactFlow<BoardNode>();
@@ -62,7 +62,7 @@ export function FrameNode({ id, data, selected }: NodeProps<Node<FrameData, "fra
           }}
         />
       )}
-      <NodeResizer isVisible={selected} autoScale={false} minWidth={MIN_SIZE.frame} minHeight={MIN_SIZE.frame} handleClassName="h" lineClassName="sel-line" />
+      <NodeResizer isVisible={selected && draggable !== false} autoScale={false} minWidth={MIN_SIZE.frame} minHeight={MIN_SIZE.frame} handleClassName="h" lineClassName="sel-line" />
       <ClaudeBadge mark={data.claude} selected={selected} />
       <Handles show={showHandles} />
     </div>

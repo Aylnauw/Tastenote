@@ -1,5 +1,6 @@
 import type { Connection, Edge, XYPosition } from "@xyflow/react";
-import { INK_COLORS, type BoardNode, type InkColor, type ItemStyle, type MediaData, type MemoColor, type MemoData, type MemoLook, type StrokeWidth, type TextSize } from "../types";
+import { type Hex, isHex } from "./color";
+import { INK_COLORS, SHAPE_FORMS, TEXT_ALIGNS, TEXT_FONTS, TEXT_SIZES, type ShapeFill, type ShapeForm, type StyleKey, type TextAlign, type TextFont, type BoardNode, type InkColor, type ItemStyle, type MediaData, type MemoColor, type MemoData, type MemoLook, type StrokeWidth, type TextSize } from "../types";
 import { readArrowStyle, sharedLook } from "./arrowStyle";
 import { sortParentsFirst } from "./frames";
 import { newId } from "./ids";
@@ -61,21 +62,38 @@ export function connectEdge(nodes: BoardNode[], edges: Edge[], c: Connection): E
   return [...edges, edge];
 }
 
-/** Drops selected nodes with all descendants, selected edges, and edges touching a dropped node. */
+/**
+ * Drops selected nodes with all descendants, selected edges, and edges touching a dropped node.
+ * A locked node stays (1.1.5); one inside a frame that goes keeps its place on the board, outside it.
+ */
 export function removeSelection(nodes: BoardNode[], edges: Edge[]): { nodes: BoardNode[]; edges: Edge[] } {
-  const gone = new Set(nodes.filter((n) => n.selected).map((n) => n.id));
+  const gone = new Set(nodes.filter((n) => n.selected && n.draggable !== false).map((n) => n.id));
   if (gone.size === 0 && !edges.some((e) => e.selected)) return { nodes, edges };
   for (let grew = true; grew; ) {
     grew = false;
     for (const n of nodes) {
-      if (n.parentId && gone.has(n.parentId) && !gone.has(n.id)) {
+      if (n.parentId && gone.has(n.parentId) && !gone.has(n.id) && n.draggable !== false) {
         gone.add(n.id);
         grew = true;
       }
     }
   }
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const kept = nodes.filter((n) => !gone.has(n.id)).map((n) => {
+    if (!n.parentId || !gone.has(n.parentId)) return n;
+    // Its parent goes: it moves out to where it is seen, above every frame that goes.
+    let { x, y } = n.position;
+    let p = byId.get(n.parentId);
+    while (p && gone.has(p.id)) {
+      x += p.position.x;
+      y += p.position.y;
+      p = p.parentId ? byId.get(p.parentId) : undefined;
+    }
+    const { parentId: _old, ...rest } = n;
+    return (p ? { ...rest, parentId: p.id, position: { x, y } } : { ...rest, position: { x, y } }) as BoardNode;
+  });
   return {
-    nodes: nodes.filter((n) => !gone.has(n.id)),
+    nodes: kept,
     edges: edges.filter((e) => !e.selected && !gone.has(e.source) && !gone.has(e.target)),
   };
 }
@@ -158,16 +176,28 @@ export function makeInk(pts: XYPosition[], nodes: BoardNode[]): BoardNode | null
   };
 }
 
-/** A style change from the inspector, in full values (defaults included). */
-export type StylePatch = { ink?: InkColor; width?: StrokeWidth; size?: TextSize; color?: MemoColor };
-const DEFAULTS = { ink: "white", width: "medium", size: "medium", color: "blue" } as const;
+/** A style change from the inspector, in full values (defaults included); `false` turns a mark off. */
+export type StylePatch = {
+  ink?: InkColor | Hex;
+  width?: StrokeWidth;
+  size?: TextSize;
+  color?: MemoColor | Hex;
+  form?: ShapeForm;
+  fill?: ShapeFill;
+  bold?: boolean;
+  italic?: boolean;
+  under?: boolean;
+  align?: TextAlign;
+  font?: TextFont;
+};
+const DEFAULTS: Partial<Record<keyof StylePatch, string | boolean>> = { ink: "white", width: "medium", size: "medium", color: "blue", form: "rect", fill: "none", bold: false, italic: false, under: false, font: "sans" };
 
 /** Applies a style change to one memo or ink node; a value equal to its default is removed, not stored. */
 export function setStyle(nodes: BoardNode[], id: string, patch: StylePatch): BoardNode[] {
   return nodes.map((n) => {
     if (n.id !== id || (n.type !== "memo" && n.type !== "ink")) return n;
     const data: Record<string, unknown> = { ...n.data };
-    for (const [k, v] of Object.entries(patch) as [keyof StylePatch, string | undefined][]) {
+    for (const [k, v] of Object.entries(patch) as [keyof StylePatch, string | boolean | undefined][]) {
       if (v === undefined) continue;
       if (v === DEFAULTS[k]) delete data[k];
       else data[k] = v;
@@ -176,13 +206,27 @@ export function setStyle(nodes: BoardNode[], id: string, patch: StylePatch): Boa
   });
 }
 
+const ONE_OF: Partial<Record<StyleKey, readonly string[]>> = {
+  width: ["thin", "thick"],
+  size: TEXT_SIZES.filter((s) => s !== "medium"),
+  form: SHAPE_FORMS.filter((f) => f !== "rect"),
+  fill: ["tint", "solid"],
+  align: TEXT_ALIGNS,
+  font: TEXT_FONTS.filter((f) => f !== "sans"),
+};
+
 /** Style fields read from stored data; anything unknown or default is dropped. */
-export function readStyle(raw: Record<string, unknown>, keys: ("ink" | "width" | "size")[]): ItemStyle {
-  const out: ItemStyle = {};
-  if (keys.includes("ink") && INK_COLORS.includes(raw.ink as InkColor) && raw.ink !== "white") out.ink = raw.ink as ItemStyle["ink"];
-  if (keys.includes("width") && (raw.width === "thin" || raw.width === "thick")) out.width = raw.width;
-  if (keys.includes("size") && (raw.size === "small" || raw.size === "large")) out.size = raw.size;
-  return out;
+export function readStyle(raw: Record<string, unknown>, keys: StyleKey[]): ItemStyle {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const v = raw[k];
+    if (k === "ink") {
+      if ((INK_COLORS.includes(v as InkColor) && v !== "white") || isHex(v)) out.ink = v;
+    } else if (k === "bold" || k === "italic" || k === "under") {
+      if (v === true) out[k] = true;
+    } else if (typeof v === "string" && ONE_OF[k]?.includes(v)) out[k] = v;
+  }
+  return out as ItemStyle;
 }
 
 /** Items that are only board data (no file behind them) and so can be duplicated in place. */

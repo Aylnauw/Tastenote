@@ -1,4 +1,5 @@
 mod chrome;
+mod export;
 mod history;
 mod inbox;
 mod lock;
@@ -239,6 +240,10 @@ pub fn run() {
             speech::speech_save,
             speech::speech_download,
             stills::still_save,
+            export::export_pick,
+            inbox::inbox_trash,
+            inbox::inbox_path,
+            export::export_write,
             look::look_run,
         ])
         .setup(|app| {

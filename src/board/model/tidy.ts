@@ -8,7 +8,7 @@ const GAP = { x: 32, y: 48 };
 export function tidyIds(nodes: BoardNode[]): string[] {
   const picked = new Set(nodes.filter((n) => n.selected).map((n) => n.id));
   // A frame takes its cards along, so they are not moved by themselves as well.
-  const own = nodes.filter((n) => n.selected && n.type !== "comment" && !(n.parentId && picked.has(n.parentId)));
+  const own = nodes.filter((n) => n.selected && n.type !== "comment" && n.draggable !== false && !(n.parentId && picked.has(n.parentId)));
   return own.length > 1 && own.every((n) => n.parentId === own[0].parentId) ? own.map((n) => n.id) : [];
 }
 

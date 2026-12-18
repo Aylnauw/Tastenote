@@ -11,7 +11,7 @@ export const SHORTCUTS: { title: string; rows: Row[] }[] = [
   },
   {
     title: "Tools",
-    rows: [["V", "Select"], ["H", "Hand"], ["T", "Text"], ["F", "Frame"], ["N", "Memo"], ["P", "Pen"], ["L", "Connector"], ["R", "Shape"], ["E", "Emoji"], ["C", "Comment"], ["I", "Pin"], ["Esc", "Back to Select"]],
+    rows: [["V", "Select"], ["H", "Hand"], ["T", "Text"], ["F", "Frame"], ["N", "Memo"], ["P", "Pen"], ["L", "Connector"], ["R", "Shape"], ["C", "Comment"], ["I", "Pin"], ["Esc", "Back to Select"]],
   },
   {
     title: "Board",

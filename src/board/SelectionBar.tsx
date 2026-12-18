@@ -6,6 +6,7 @@ import { useObstacleFlowRects, useSelectionFlowRect } from "./overlayStore";
 import { Icon, type IconName } from "./icons";
 import { PopMenu, type MenuItem } from "./PopMenu";
 import { MEMO_COLORS, type MemoColor } from "./types";
+import type { Hex } from "./model/color";
 import { SlideThumb } from "./SlideThumb";
 
 type Props = {
@@ -17,6 +18,8 @@ type Props = {
   onSaveMedia?: () => void;
   /** Opens or closes the reading panel; set when the one selected card is a video or a sound. */
   onTranscript?: () => void;
+  /** Opens the video view (1.1.5). */
+  onView?: () => void;
   transcriptOpen?: boolean;
   /** Finds what looks like the card; set when the one selected card has a picture. */
   onSimilar?: () => void;
@@ -28,7 +31,7 @@ type Props = {
   /** Items of the More menu. */
   moreItems: MenuItem[];
   /** Set when every selected node is a sticky memo: their shared color, or "mixed". */
-  memoColor?: MemoColor | "mixed";
+  memoColor?: MemoColor | Hex | "mixed";
   onMemoColor: (c: MemoColor) => void;
 };
 
@@ -60,7 +63,7 @@ function seenBetween(): [left: number, right: number | null] {
 }
 
 /** One bar for the whole selection, above the group's bounds. */
-export function SelectionBar({ nodeIds, source, onOpenSource, onSaveMedia, onTranscript, transcriptOpen, onSimilar, similarOpen, onPin, onComment, moreItems, memoColor, onMemoColor }: Props) {
+export function SelectionBar({ nodeIds, source, onOpenSource, onSaveMedia, onTranscript, onView, transcriptOpen, onSimilar, similarOpen, onPin, onComment, moreItems, memoColor, onMemoColor }: Props) {
   // Near a canvas side the bar lines up with the selection's edge instead of running under the panel there.
   const sel = useSelectionFlowRect();
   const barW = memoColor ? MEMO_BAR_W : undefined;
@@ -90,6 +93,12 @@ export function SelectionBar({ nodeIds, source, onOpenSource, onSaveMedia, onTra
             </span>
             <i />
           </>
+        )}
+        {onView && (
+          <button type="button" className="pin-btn" title="Video view: speed, loop, frames (double-click)" onClick={onView}>
+            <Icon name="full" />
+            Video view
+          </button>
         )}
         {onTranscript && (
           <button type="button" className={transcriptOpen ? "pin-btn tx-open" : "pin-btn"} aria-pressed={!!transcriptOpen} title="Transcript" onClick={onTranscript}>

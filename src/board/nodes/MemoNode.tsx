@@ -5,8 +5,14 @@ import { MIN_SIZE, editEnd, updateData, clearFresh } from "../model/edit";
 import { EDIT_TEXT, useItemRequest } from "../events";
 import { Handles, useShowHandles } from "./Handles";
 import { ClaudeBadge } from "../ClaudeMark";
+import { type Hex, inkLook, isHex, textOn } from "../model/color";
+import { FORM_INSET, ShapeOutline } from "./shapeForms";
+import type { CSSProperties } from "react";
 
-export function MemoNode({ id, data, selected }: NodeProps<Node<MemoData, "memo">>) {
+/** Words on a dark custom note. */
+const LIGHT_WORDS = { color: "var(--fg)", "--paper-ink-2": "var(--fg-2)" } as CSSProperties;
+
+export function MemoNode({ id, data, selected, draggable }: NodeProps<Node<MemoData, "memo">>) {
   const showHandles = useShowHandles(selected);
   const { setNodes, deleteElements } = useReactFlow<BoardNode>();
   // A memo created this session mounts in edit mode; it is dropped if left blank.
@@ -22,12 +28,43 @@ export function MemoNode({ id, data, selected }: NodeProps<Node<MemoData, "memo"
     if (data.fresh) setNodes((ns) => clearFresh(ns, id));
   };
 
+  const ink = data.look ? inkLook(data.ink) : {};
+  // A custom note color is its own background; its words go dark or light by it.
+  const paper = !data.look && isHex(data.color) ? { background: data.color } : null;
+  const shape = data.look === "shape";
+  const form = shape ? (data.form ?? "rect") : null;
+  const inset = form && form !== "rect" ? FORM_INSET[form] : null;
+  // A shape filled in full with a light color (every named ink is light) takes dark words.
+  const darkOnFill = shape && data.fill === "solid" && (!isHex(data.ink) || textOn(data.ink) === "dark");
+  const style: CSSProperties | undefined = paper
+    ? { ...paper, ...(textOn(data.color as Hex) === "light" ? LIGHT_WORDS : null) }
+    : inset
+      ? { ...ink.style, "--in-x": `${inset.x * 100}%`, "--in-t": `${inset.top * 100}%`, "--in-b": `${inset.bottom * 100}%` } as CSSProperties
+      : ink.style;
   return (
     <>
       <div
-        className={["memo", data.look && `look-${data.look}`, !data.look && data.color && `c-${data.color}`, data.look && data.ink && `ink-${data.ink}`, data.look && data.width && `w-${data.width}`, data.look && data.size && `sz-${data.size}`, selected && "is-selected"].filter(Boolean).join(" ")}
+        style={style}
+        className={[
+          "memo",
+          data.look && `look-${data.look}`,
+          !data.look && data.color && !isHex(data.color) && `c-${data.color}`,
+          ink.className,
+          data.look && data.width && `w-${data.width}`,
+          data.size && `sz-${data.size}`,
+          form && form !== "rect" && `form-${form}`,
+          shape && data.fill && `fill-${data.fill}`,
+          darkOnFill && "on-fill",
+          data.bold && "t-bold",
+          data.italic && "t-italic",
+          data.under && "t-under",
+          data.align && `al-${data.align}`,
+          data.font && `f-${data.font}`,
+          selected && "is-selected",
+        ].filter(Boolean).join(" ")}
         onDoubleClick={() => setEditing(true)}
       >
+        {form && form !== "rect" && <ShapeOutline form={form} />}
         {editing ? (
           <textarea
             className="memo-edit nodrag nowheel"
@@ -50,7 +87,7 @@ export function MemoNode({ id, data, selected }: NodeProps<Node<MemoData, "memo"
         )}
         {!data.look && <span className="memo-author">{data.author}</span>}
       </div>
-      <NodeResizer isVisible={selected} autoScale={false} minWidth={data.look === "emoji" ? 32 : data.look ? 48 : MIN_SIZE.memo} minHeight={data.look ? 32 : MIN_SIZE.memo} handleClassName="h" lineClassName="sel-line" />
+      <NodeResizer isVisible={selected && draggable !== false} autoScale={false} minWidth={data.look === "emoji" ? 32 : data.look ? 48 : MIN_SIZE.memo} minHeight={data.look ? 32 : MIN_SIZE.memo} handleClassName="h" lineClassName="sel-line" />
       <ClaudeBadge mark={data.claude} selected={selected} />
       <Handles show={showHandles} />
     </>

@@ -2,9 +2,10 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type
 import type { LeftTab } from "../wiki/useWiki";
 import { Icon } from "./icons";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { PopMenu } from "./PopMenu";
+import { PopMenu, type MenuItem } from "./PopMenu";
+import { MEDIA_ICON } from "./layers";
 import { isComposingKey } from "./uiState";
-import type { BoardRef } from "./types";
+import type { BoardRef, InboxItem } from "./types";
 import type { BoardCounts } from "../store/boards";
 import { boardRowState, trashBody, trashTitle } from "./boardList";
 import { splitTail, visibleRows, type LayerRow } from "./layers";
@@ -47,7 +48,69 @@ type Props = {
   openPages?: React.ReactNode;
   /** A page is shown in the board's place: the open board's row leads back to it. */
   pageOpen: boolean;
+  /** What waits in the Inbox, and what can be done with it (1.1.5). */
+  inbox?: InboxActions;
 };
+
+export type InboxActions = {
+  items: InboxItem[];
+  /** Show in Finder and Move to Trash work in the app only. */
+  native: boolean;
+  onPlace(item: InboxItem): void;
+  onPlaceAll(): void;
+  onReveal(item?: InboxItem): void;
+  onTrash(item: InboxItem): void;
+  onTrashAll(): void;
+};
+
+/** The Inbox row and, opened, one row per waiting file: a click places it; right-click or ⋯ for the rest. */
+function InboxNav({ inbox }: { inbox: InboxActions }) {
+  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<{ at: DOMRect; item?: InboxItem } | null>(null);
+  const at = (e: React.MouseEvent) => new DOMRect(e.clientX, e.clientY, 0, 0);
+  const { items, native } = inbox;
+  const itemMenu = (it: InboxItem): MenuItem[] => [
+    { label: "Place on the board", onSelect: () => inbox.onPlace(it) },
+    { label: "Show in Finder", disabled: !native, onSelect: () => inbox.onReveal(it) },
+    "sep",
+    { label: "Move to Trash", danger: true, disabled: !native, onSelect: () => inbox.onTrash(it) },
+  ];
+  const allMenu: MenuItem[] = [
+    { label: `Place all ${items.length}`, onSelect: inbox.onPlaceAll },
+    { label: "Show Inbox folder in Finder", disabled: !native, onSelect: () => inbox.onReveal() },
+    "sep",
+    { label: "Move all to Trash…", danger: true, disabled: !native, onSelect: inbox.onTrashAll },
+  ];
+  return (
+    <>
+      <div className="nav-row" onContextMenu={(e) => { e.preventDefault(); setMenu({ at: at(e) }); }}>
+        <button type="button" className={open ? "nav-btn is-on" : "nav-btn"} aria-expanded={open} title={open ? "Hide the Inbox" : "See what waits in the Inbox"} onClick={() => setOpen(!open)}>
+          <Icon name="inbox" weight={open ? "fill" : "regular"} />
+          <span>Inbox</span>
+          {items.length > 0 && <kbd>{items.length}</kbd>}
+        </button>
+        <button type="button" className="nav-more" aria-label="Inbox actions" title="Inbox actions" disabled={items.length === 0} onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect() })}>
+          <Icon name="more" />
+        </button>
+      </div>
+      {open && items.length === 0 && <div className="nav-empty">Nothing waiting. Files in iCloud Drive › Tastenote Inbox show up here.</div>}
+      {open && items.length > 0 && <div className="nav-inbox">      {open && items.map((it) => (
+        <div key={`${it.from}:${it.file}`} className="ly ly-inbox" style={{ "--d": 1 } as React.CSSProperties} onContextMenu={(e) => { e.preventDefault(); setMenu({ at: at(e), item: it }); }}>
+          <i className="tw" />
+          <button type="button" className="ly-main" title="Place it in the middle of the board" aria-label={`Place ${it.name} on the board`} onClick={() => inbox.onPlace(it)}>
+            <span className="ly-pic">{it.src ? <img src={it.src} alt="" draggable={false} /> : <Icon name={MEDIA_ICON[it.kind]} />}</span>
+            <RowName label={it.name} />
+            {it.from === "icloud" && <small className="ly-from" title="From iCloud">iCloud</small>}
+          </button>
+          <button type="button" className="ly-more" aria-label={`Actions for ${it.name}`} title="More" onClick={(e) => setMenu({ at: e.currentTarget.getBoundingClientRect(), item: it })}>
+            <Icon name="more" />
+          </button>
+        </div>
+      ))}</div>}
+      {menu && <PopMenu anchor={menu.at} label={menu.item ? menu.item.name : "Inbox"} items={menu.item ? itemMenu(menu.item) : allMenu} onClose={() => setMenu(null)} />}
+    </>
+  );
+}
 
 /** A row's name: the head shrinks with an ellipsis, the last 12 characters (the extension) never do. */
 function RowName({ label }: { label: string }) {
@@ -178,7 +241,7 @@ const Row = memo(function Row({ row: r, selected, open, onToggle, onSelect }: { 
   );
 });
 
-export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onKeys, onGraph, graphOpen, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected, tab, onTab, onNewPage, pages, ideas, openPages, pageOpen }: Props) {
+export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, onKeys, onGraph, graphOpen, onRenameBoard, onDeleteBoard, onBoardCounts, rows, selectedIds, collapsed, onCollapsedChange, onSelectRow, prevSelected, tab, onTab, onNewPage, pages, ideas, openPages, pageOpen, inbox }: Props) {
   const parents = useMemo(() => new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : []))), [rows]);
   const view = useMemo(
     () => visibleRows(rows, collapsed, selectedIds, prevSelected.current),
@@ -227,6 +290,7 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
             <span>Graph</span>
           </button>
         )}
+        {inbox && <InboxNav inbox={inbox} />}
       </div>
       <div className="seg left-tabs" role="tablist" aria-label="Show">
         <SlideThumb selector="button.on" />
@@ -264,7 +328,7 @@ export function LeftPanel({ boards, openId, onOpenBoard, onNewBoard, onSearch, o
                   <More of={b.name} onClick={(button) => setMenu({ id: b.id, anchor: button.getBoundingClientRect() })} />
                 </div>
               )}
-              {open && view.rows.map((r) => (
+              {open && view.rows.map((r) => r.kind === "inbox" && inbox ? null : (
                 <Row key={r.id} row={r} selected={selected.has(r.id)} open={parents.has(r.id) ? !view.collapsed.has(r.id) : null} onToggle={onToggle} onSelect={onSelect} />
               ))}
             </Fragment>

@@ -1,7 +1,7 @@
 import { type Dispatch, type MutableRefObject, type RefObject, type SetStateAction, useCallback } from "react";
 import { type Edge, useReactFlow, type XYPosition } from "@xyflow/react";
 import type { BoardState } from "../store/live";
-import { focusNode, focusSelectedNode, nodeElement, onFrames } from "./dom";
+import { focusNode, nodeElement, onFrames } from "./dom";
 import { frameBounds } from "./geometry";
 import { duplicateSelected, makeComment, makeMemo } from "./model/edit";
 import { makeFrame, reparent, wrapExactly } from "./model/frames";
@@ -51,17 +51,15 @@ export function useAddItems({ canvasEl, latest, setNodes, setEdges, keepNewInVie
     add((ns) => makeComment(at, ns, card.id));
   }, [latest, add]);
 
-  /** A memo, text or emoji at a point of the window. */
-  const addMemo = useCallback((e: Point, look?: Extract<MemoLook, "text" | "emoji">, emoji = "") => {
+  /** A memo or text at a point of the window. (Emoji items from before 1.1.5 still load; none are made.) */
+  const addMemo = useCallback((e: Point, look?: Extract<MemoLook, "text">) => {
     const at = screenToFlowPosition({ x: e.x, y: e.y });
     add((ns) => {
-      const made = makeMemo(at, ns, undefined, look, look === "emoji" ? emoji : "");
+      const made = makeMemo(at, ns, undefined, look, "");
       // Text starts where you click (its first letter at the pointer), as in FigJam; the others centre on it.
       const memo = look === "text" ? { ...made, position: { x: at.x - 8, y: made.position.y } } : made;
       return reparent([...ns, memo], memo.id);
     });
-    // An emoji has no text field to take focus, so the new emoji itself does (Enter, Shift+F10 and Delete act on it).
-    if (look === "emoji") onFrames(() => !!document.querySelector(".react-flow__node-memo.selected") && focusSelectedNode());
   }, [screenToFlowPosition, add]);
 
   /** A memo whose words are there already (an idea), in the middle of what is in view: it does not open for typing. */

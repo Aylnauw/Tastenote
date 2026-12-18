@@ -15,7 +15,7 @@ import { type PageState, type Rect, type WebHost } from "./host";
 import "./web.css";
 
 /** Menus, dialogs and search: what must never be under the page. */
-const OVER = '[role="dialog"], [role="alertdialog"], [role="menu"], .emoji-pick, .dialog-scrim, .search-scrim, .mcp-pop, .ly-menu, .hist';
+const OVER = '[role="dialog"], [role="alertdialog"], [role="menu"], .shape-pick, .dialog-scrim, .search-scrim, .mcp-pop, .ly-menu, .hist';
 
 /** The page shown; `moved`: something was clicked since the panel opened. */
 export type ShownPage = { url: string; title: string; moved: boolean };

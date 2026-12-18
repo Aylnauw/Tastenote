@@ -2,6 +2,7 @@ import { createContext, useCallback, useMemo, useRef, useState } from "react";
 import { JUMP_SECONDS } from "../audio/jump";
 import type { VideoInfo } from "./mp4";
 import { frameOf, scrubFrame, timeOf } from "./playback";
+import { videoPrefs, wrapTo } from "./prefs";
 
 export type Playback = {
   /** The one card playing now. */
@@ -232,7 +233,15 @@ export function usePlayback(info: (id: string) => VideoInfo | undefined): Playba
       el.currentTime = t;
     };
     el.onended = () => {
-      if (playing.current === id) pause(id);
+      if (playing.current !== id) return;
+      // Loop on, or a range: it starts over instead of stopping.
+      const to = wrapTo(el.duration, el.duration, videoPrefs.get(id));
+      if (to !== null) {
+        el.currentTime = to + 0.001;
+        void el.play().catch(() => pause(id));
+        return;
+      }
+      pause(id);
     };
   }, [pause, setPlaying, show]);
 

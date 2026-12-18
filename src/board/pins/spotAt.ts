@@ -9,7 +9,9 @@ export function spotAt(e: React.MouseEvent, node: BoardNode, playback: Playback)
   const thumb = (e.target as Element).closest(".react-flow__node")?.querySelector(".thumb");
   if (!thumb) return {};
   const r = thumb.getBoundingClientRect();
-  const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+  // A flipped card shows its picture mirrored: the spot pressed is the other side of the file's picture.
+  const seen = e.clientX - r.left;
+  const [x, y] = [node.data.flip ? r.width - seen : seen, e.clientY - r.top];
   if (x < 0 || x > r.width || y < 0 || y > r.height) return null;
   // The picture may be cut by its box: the spot is a share of the whole picture.
   const video = thumb.querySelector("video");

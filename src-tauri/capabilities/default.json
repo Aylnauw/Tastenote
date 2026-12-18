@@ -82,6 +82,10 @@
     "allow-speech-save",
     "allow-speech-download",
     "allow-still-save",
+    "allow-export-pick",
+    "allow-inbox-trash",
+    "allow-inbox-path",
+    "allow-export-write",
     "allow-look-run"
   ],
   "remote": {

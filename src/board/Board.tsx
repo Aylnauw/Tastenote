@@ -1,4 +1,6 @@
 import { type CSSProperties, type MutableRefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import type { Hex } from "./model/color";
+import type { ShapeForm } from "./types";
 import { flushSync } from "react-dom";
 import { ConnectionMode, type Edge, ReactFlow, SelectionMode, useEdgesState, useNodesState, useReactFlow, type XYPosition } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -107,7 +109,7 @@ import { pageFromLink, setLive, setWhole, sizeLive, withTitle } from "../web/pag
 import { onCard } from "../web/usePageCards";
 import { type BoardNote, Notices, SaidNote } from "./Notices";
 import { OldBoard } from "./OldBoard";
-import { dockWidth, LEFT_W, READ_W, RIGHT_W, webPanelWidth } from "./panelSizes";
+import { coveredSides, dockWidth, LEFT_W, READ_W, RIGHT_W, webPanelWidth } from "./panelSizes";
 import { PinCard } from "./pins/PinCard";
 import { PinList } from "./pins/PinList";
 import { spotAt } from "./pins/spotAt";
@@ -124,7 +126,8 @@ import { Titlebar } from "./Titlebar";
 import { Toolbar } from "./Toolbar";
 import { TooltipLayer } from "./Tooltip";
 import { piecesOf } from "./toPage";
-import type { BoardNode, BoardRef, MemoColor } from "./types";
+import type { BoardNode, BoardRef, InboxItem, MemoColor } from "./types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { canvasProps, initialUi, uiReducer, ZOOM_MAX, ZOOM_MIN } from "./uiState";
 import { useAddItems } from "./useAddItems";
 import { useArrows } from "./useArrows";
@@ -134,6 +137,12 @@ import { useCardDrag } from "./useCardDrag";
 import { useClaudeNote, useUndoClaude } from "./useClaudeNote";
 import { useClaudePreviews } from "./useClaudePreviews";
 import { tidyIds, tidyUp } from "./model/tidy";
+import { alignSelected, arrangeIds, geometryOf, setGeometry, setLocked, setView, spreadSelected } from "./model/arrange";
+import { ArrangeRows, GeometryRows, VideoRows, ViewToggles } from "./Properties";
+import { VideoViewer } from "../video/VideoViewer";
+import { exportCard, exportFormats, exportProblem, showInFinder } from "./exportMedia";
+import { revealInbox, trashInbox } from "../ingest/inbox";
+import type { InboxActions } from "./LeftPanel";
 import { useConnectArrows } from "./useConnectArrows";
 import { useMovingLayer } from "./useMovingLayer";
 import { useDrawTools } from "./useDrawTools";
@@ -239,6 +248,9 @@ const VIEWPORTS = new Map<string, { x: number; y: number; zoom: number }>();
 
 /** The file names of the board's media cards. */
 const mediaFiles = (nodes: BoardNode[]) => nodes.flatMap((n) => (n.type === "media" ? [n.data.file] : []));
+
+/** A card the video view opens: a video file that plays here. */
+const viewable = (n: BoardNode): boolean => n.type === "media" && n.data.kind === "Video" && !!n.data.play && !n.data.missing && !n.data.copying;
 
 export function Board(props: Props) {
   const { board, boards, onOpenBoard, onRenameBoard, onDeleteBoard, onBoardCounts, boardNote, onBoardUndo, boardActionHas, boardActionFirst, onBoardEdited } = props;
@@ -382,12 +394,12 @@ export function Board(props: Props) {
   const livePage = oneMedia && isLivePage(oneMedia.data) ? oneMedia.id : null;
   const takesPin = !!oneMedia && !livePage && oneMedia.data.kind !== "Audio" && !oneMedia.data.copying;
   /** Set only when every selected node is a sticky memo: their color. */
-  const barMemoColor = useMemo<MemoColor | "mixed" | undefined>(() => {
+  const barMemoColor = useMemo<MemoColor | Hex | "mixed" | undefined>(() => {
     if (picked.length === 0 || picked.some((n) => n.type !== "memo" || n.data.look)) return undefined;
     const colors = new Set(picked.map((n) => (n.type === "memo" && n.data.color) || "blue"));
     return colors.size === 1 ? [...colors][0] : "mixed";
   }, [picked]);
-  const onMemoColor = useCallback((c: MemoColor) => setNodes((ns) => ns.map((n) => {
+  const onMemoColor = useCallback((c: MemoColor | Hex) => setNodes((ns) => ns.map((n) => {
     if (!n.selected || n.type !== "memo" || n.data.look) return n;
     const { color: _old, ...rest } = n.data;
     return { ...n, data: c === "blue" ? rest : { ...rest, color: c } };
@@ -400,6 +412,42 @@ export function Board(props: Props) {
   }, [nodes, edges, setEdges]);
 
   const view = useMemo(() => inspectorView(nodes, edges, selectedIds), [nodes, edges, selectedIds]);
+  // Video view (1.1.5): a video card large over the board.
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const viewerNode = viewerId ? nodes.find((n) => n.id === viewerId && n.type === "media") : undefined;
+
+  // Properties (1.1.5): place, size and lock of one item; align, spread and lock of many.
+  const propRows = useMemo(() => {
+    if (selectedNodeIds.length === 1) {
+      const id = selectedNodeIds[0];
+      const geo = geometryOf(nodes, id);
+      const n = nodes.find((x) => x.id === id);
+      if (!geo || !n) return null;
+      const rows = <GeometryRows geo={geo} locked={n.draggable === false} onSet={(p) => setNodes((ns) => setGeometry(ns, id, p))} onLock={(on) => setNodes((ns) => setLocked(ns, new Set([id]), on))} />;
+      if (n.type !== "media" || n.data.kind === "Audio" || n.data.kind === "Link") return rows;
+      return (
+        <>
+          {viewable(n) && <VideoRows id={id} onOpen={() => openViewer(id)} />}
+          <ViewToggles flip={!!n.data.flip} gray={!!n.data.gray} onSet={(p) => setNodes((ns) => setView(ns, id, p))} />
+          {rows}
+        </>
+      );
+    }
+    if (selectedNodeIds.length < 2) return null;
+    const mine = nodes.filter((n) => n.selected);
+    const lockedCount = mine.filter((n) => n.draggable === false).length;
+    const movable = arrangeIds(nodes).length;
+    return (
+      <ArrangeRows
+        count={movable >= 2 ? movable : 0}
+        canSpread={movable >= 3}
+        locked={lockedCount === 0 ? false : lockedCount === mine.length ? true : "some"}
+        onAlign={(to) => setNodes((ns) => alignSelected(ns, to))}
+        onSpread={(along) => setNodes((ns) => spreadSelected(ns, along))}
+        onLock={(on) => setNodes((ns) => setLocked(ns, new Set(selectedNodeIds), on))}
+      />
+    );
+  }, [nodes, selectedNodeIds, setNodes]);
   // Style rows when only arrows are selected.
   const arrowControls = useMemo(() => {
     const mine = edges.filter((e) => e.selected);
@@ -444,6 +492,10 @@ export function Board(props: Props) {
     const n = latest.current.nodes.find((x) => x.id === id);
     return n?.type === "media" ? n.data.video : undefined;
   });
+  const openViewer = useCallback((id: string) => {
+    playback.stop();
+    setViewerId(id);
+  }, [playback]);
   const playbackRef = useRef(playback);
   playbackRef.current = playback;
   const { playingId, stop, seekTime } = playback;
@@ -919,9 +971,9 @@ export function Board(props: Props) {
   // One arrow a time (the other tools too go back to Select after one thing): L again for the next.
   const { onConnect, onConnectEnd } = useConnectArrows(nodes, setEdges, toSelectTool);
   const drag = useCardDrag({ nodes, latest, setNodes, reveal, onPage: addToPage });
-  const draw = useDrawTools({ tool: ui.tool, dispatch, latest, setNodes, setEdges, keepNewInView });
-  // The emoji the Emoji tool places; picked in the toolbar.
-  const [emoji, setEmoji] = useState("👍");
+  // The outline the Shape tool draws; picked over the toolbar, kept for the session.
+  const [shapeForm, setShapeForm] = useState<ShapeForm>("rect");
+  const draw = useDrawTools({ tool: ui.tool, dispatch, latest, setNodes, setEdges, keepNewInView, form: shapeForm });
   // Picking the Frame tool with two or more items selected wraps them, instead of waiting for a drawn frame.
   useEffect(() => {
     if (ui.tool !== "frame") return;
@@ -935,7 +987,7 @@ export function Board(props: Props) {
     const at = { x: e.clientX, y: e.clientY };
     if (ui.tool === "comment") addComment(at, onNodeId);
     else if (ui.tool === "memo") addMemo(at);
-    else if (ui.tool === "text" || ui.tool === "emoji") addMemo(at, ui.tool, emoji);
+    else if (ui.tool === "text") addMemo(at, "text");
     else return;
     toSelectTool();
   };
@@ -945,8 +997,8 @@ export function Board(props: Props) {
       if (spot) startPin(node.id, spot);
       return;
     }
-    // Memo, Text and Emoji place on a card too, like Shape and Comment (FigJam drops a sticky anywhere); a comment on a comment is ignored.
-    if (ui.tool === "comment" || ui.tool === "memo" || ui.tool === "text" || ui.tool === "emoji") {
+    // Memo and Text place on a card too, like Shape and Comment (FigJam drops a sticky anywhere); a comment on a comment is ignored.
+    if (ui.tool === "comment" || ui.tool === "memo" || ui.tool === "text") {
       if (ui.tool !== "comment" || node.type !== "comment") placeAt(e, node.id);
       return;
     }
@@ -994,7 +1046,7 @@ export function Board(props: Props) {
   const moreItems = (): MenuItem[] => {
     const items: MenuItem[] = [];
     if (one?.type === "frame") items.push({ label: "Rename frame", hint: "↵", onSelect: () => askItem(RENAME_FRAME, one.id) });
-    if (one?.type === "memo" && one.data.look !== "emoji") items.push({ label: "Edit text", hint: "↵", onSelect: () => askItem(EDIT_TEXT, one.id) });
+    if (one?.type === "memo") items.push({ label: "Edit text", hint: "↵", onSelect: () => askItem(EDIT_TEXT, one.id) });
     if (one?.type === "comment" && one.data.author !== CLAUDE) items.push({ label: "Edit text", onSelect: () => askItem(EDIT_TEXT, one.id) });
     if (one?.type === "page") items.push({ label: "Open page", hint: "↵", onSelect: () => openBeside(one.data.page) });
     if (soundCard && selectedVideo && stillHost()) items.push({ label: "Save frame", onSelect: () => saveFrame(soundCard.id) });
@@ -1021,7 +1073,33 @@ export function Board(props: Props) {
     } },
     { label: "Zoom to fit", hint: "⇧1", disabled: nodes.length === 0, onSelect: () => void fitView({ duration: motion(220), padding: chromePadding(), maxZoom: 1 }) },
   ];
+  // Show in Finder and Export as… for a card's own file (1.1.5); in the app only.
+  const [exportAt, setExportAt] = useState<{ at: DOMRect; id: string } | null>(null);
+  const fileItems = (): MenuItem[] => {
+    const n = oneMedia;
+    if (!n || n.data.missing || n.data.copying) return [];
+    const native = isTauri();
+    const formats = exportFormats(n.data);
+    return [
+      { label: "Show in Finder", disabled: !native, onSelect: () => void showInFinder(board.name, n.data.file).catch(() => ingest.show("Couldn't open Finder")) },
+      ...(formats.length ? [{ label: "Export as…", disabled: !native, onSelect: () => ctxAt && setExportAt({ at: ctxAt, id: n.id }) }] : []),
+      "sep" as const,
+    ];
+  };
+  const exportItems = (id: string): MenuItem[] => {
+    const n = latest.current.nodes.find((x) => x.id === id);
+    if (n?.type !== "media") return [];
+    return exportFormats(n.data).map((f) => ({
+      label: f.label,
+      onSelect: () =>
+        void exportCard(board.name, n.data, f.ext).then(
+          (to) => to && ingest.show(`Exported ${to.split("/").pop()}`),
+          (e: unknown) => ingest.show(exportProblem(e)),
+        ),
+    }));
+  };
   const contextItems = (): MenuItem[] => [
+    ...fileItems(),
     ...pageItems(),
     ...(selectedSource && !livePage ? [{ label: "Open source link", onSelect: () => openInBrowser(selectedSource) }] : []),
     ...(selectedPage ? [{ label: "Save media…", onSelect: () => media.askFromCard(selectedPage) }] : []),
@@ -1165,8 +1243,37 @@ export function Board(props: Props) {
     const insets = { ...FIT_INSETS, left: FIT_INSETS.left + (ui.leftOpen ? LEFT_W : 0), right: FIT_INSETS.right + (beside ? pageWidth : ui.rightOpen ? RIGHT_W : 0) };
     void setViewport(fitViewport(rects, { w: el.clientWidth, h: el.clientHeight }, insets));
   };
+  // The Inbox in the left panel (1.1.5): place into the middle of what shows, place all, Finder, Trash.
+  const [trashedInbox, setTrashedInbox] = useState<Set<string>>(() => new Set());
+  const [trashAllAsk, setTrashAllAsk] = useState(false);
+  const inboxItems = useMemo(() => inbox.items.filter((i) => !trashedInbox.has(`${i.from}:${i.file}`)), [inbox.items, trashedInbox]);
+  const placeInView = (item: InboxItem) => {
+    const el = canvasEl.current;
+    if (!el) return Promise.resolve();
+    const r = el.getBoundingClientRect();
+    const { left: pl, right: pr } = coveredSides(el.parentElement ?? el);
+    return onTake(item, screenToFlowPosition({ x: r.left + pl + (r.width - pl - pr) / 2, y: r.top + r.height / 2 }), true);
+  };
+  const trashOne = async (item: InboxItem) => {
+    await trashInbox(item, board.name);
+    setTrashedInbox((s) => new Set(s).add(`${item.from}:${item.file}`));
+  };
+  const inboxActions: InboxActions = {
+    items: inboxItems,
+    native: isTauri(),
+    onPlace: (it) => void placeInView(it),
+    onPlaceAll: () =>
+      void (async () => {
+        const all = [...inboxItems];
+        for (const it of all) await placeInView(it);
+        ingest.show(`Placed ${all.length} ${all.length === 1 ? "card" : "cards"}`);
+      })(),
+    onReveal: (it) => void revealInbox(board.name, it).catch(() => ingest.show("Couldn't open Finder")),
+    onTrash: (it) => void trashOne(it).then(() => ingest.show(`Moved ${it.name} to the Trash`), () => ingest.show(`Couldn't move ${it.name} to the Trash`)),
+    onTrashAll: () => setTrashAllAsk(true),
+  };
   const onTake: React.ComponentProps<typeof InboxCard>["onTake"] = (item, at, free) =>
-    void inbox.take(item, at, free).then(() => {
+    inbox.take(item, at, free).then(() => {
       // Once now and once after the picture has loaded and given the card its real size.
       keepNewInView();
       setTimeout(keepNewInView, 450);
@@ -1293,7 +1400,7 @@ export function Board(props: Props) {
       );
     }
     if (viewing) return <RightPanel view={oldView} onStyle={onStyle} claude={null} pages={null} pins={pinList(oldView)} />;
-    return <RightPanel view={view} onStyle={onStyle} arrows={arrowControls} claude={claudeView} pages={connections} color={fs ? { is: color, set: setColor } : undefined} live={liveSwitch} pins={pinList(view)} />;
+    return <RightPanel view={view} onStyle={onStyle} arrows={arrowControls} props={propRows} claude={claudeView} pages={connections} color={fs ? { is: color, set: setColor } : undefined} live={liveSwitch} pins={pinList(view)} onNotice={ingest.show} />;
   };
 
   const barIds = ctxAt || livePage || (ui.tool !== "select" && ui.tool !== "hand") || picked.some((n) => n.dragging) ? NO_IDS : selectedNodeIds;
@@ -1425,7 +1532,7 @@ export function Board(props: Props) {
             multiSelectionKeyCode={["Shift", "Meta", "Control"]}
             selectionKeyCode="Shift"
             onNodeClick={onNodeClick}
-            onNodeDoubleClick={(_, n) => !(n.type === "media" && isLivePage(n.data)) && web.open(n.id)}
+            onNodeDoubleClick={(_, n) => (viewable(n) ? openViewer(n.id) : !(n.type === "media" && isLivePage(n.data)) && web.open(n.id))}
             onNodeContextMenu={onNodeContextMenu}
             onEdgeContextMenu={onEdgeContextMenu}
             onNodeDragStart={drag.onNodeDragStart}
@@ -1465,6 +1572,7 @@ export function Board(props: Props) {
               onOpenSource={openInBrowser}
               onSaveMedia={selectedPage ? () => media.askFromCard(selectedPage) : undefined}
               onTranscript={soundCard ? onTranscript : undefined}
+              onView={oneMedia && viewable(oneMedia) ? () => openViewer(oneMedia.id) : undefined}
               transcriptOpen={reading && !lookView && !web.shown}
               onSimilar={lookCard && lookHost() ? onSimilar : undefined}
               similarOpen={!web.shown && isLookedAt}
@@ -1477,9 +1585,37 @@ export function Board(props: Props) {
             {!viewing && <ZoomChip off={graph} />}
             {!viewing && <PinCard onDone={donePin} />}
           </ReactFlow>
+          {viewerNode?.type === "media" && (
+            <VideoViewer
+              id={viewerNode.id}
+              data={viewerNode.data}
+              from={playback.time(viewerNode.id) ?? 0}
+              onClose={(at) => {
+                setViewerId(null);
+                playback.seekTime(viewerNode.id, at);
+                canvasEl.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
           {paneAt && <PopMenu anchor={paneAt} label="Board actions" onClose={closePane} items={paneItems(paneAt)} />}
           {ctxAt && picked.length === 0 && edges.some((x) => x.selected) && <PopMenu anchor={ctxAt} label="Arrow actions" onClose={closeCtx} items={[deleteItem]} />}
           {ctxAt && picked.length > 0 && <PopMenu anchor={ctxAt} label="Item actions" onClose={closeCtx} items={contextItems()} />}
+          {trashAllAsk && (
+            <ConfirmDialog
+              title={`Move ${inboxItems.length} Inbox ${inboxItems.length === 1 ? "file" : "files"} to the Trash?`}
+              body="They leave the Inbox. You can put them back from the Trash in Finder."
+              confirmLabel="Move to Trash"
+              onCancel={() => setTrashAllAsk(false)}
+              onConfirm={async () => {
+                let failed = 0;
+                for (const it of [...inboxItems]) await trashOne(it).catch(() => failed++);
+                setTrashAllAsk(false);
+                ingest.show(failed ? `${failed} couldn't be moved to the Trash` : "Moved the Inbox to the Trash");
+                return null;
+              }}
+            />
+          )}
+          {exportAt && <PopMenu anchor={exportAt.at} label="Export as" onClose={() => setExportAt(null)} items={exportItems(exportAt.id)} />}
           </LiveContext.Provider>
           </SavedContext.Provider>
           </StillContext.Provider>
@@ -1497,7 +1633,7 @@ export function Board(props: Props) {
               </div>
             </>
           )}
-          <InboxCard inert={viewing} items={inbox.items} onTake={onTake} />
+          <InboxCard inert={viewing} items={inboxItems} onTake={onTake} />
           <Notices
             notice={notice}
             empty={nodes.length === 0}
@@ -1519,7 +1655,7 @@ export function Board(props: Props) {
               <path d={inkPath(draw.stroke.flatMap((p) => [p.x, p.y]))} />
             </svg>
           )}
-          <Toolbar tool={ui.tool} onTool={(tool) => dispatch({ type: "tool", tool })} emoji={emoji} onEmoji={setEmoji} />
+          <Toolbar tool={ui.tool} onTool={(tool) => dispatch({ type: "tool", tool })} form={shapeForm} onForm={setShapeForm} />
         </main>
         {page !== null && (
           <PageView
@@ -1588,6 +1724,7 @@ export function Board(props: Props) {
             onDeleteBoard={onDeleteBoard}
             onBoardCounts={onBoardCounts}
             rows={viewing ? oldRows : rows}
+            inbox={viewing ? undefined : inboxActions}
             selectedIds={viewing ? oldPicked : selectedIds}
             collapsed={collapsed}
             onCollapsedChange={setCollapsed}

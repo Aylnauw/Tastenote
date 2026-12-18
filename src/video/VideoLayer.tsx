@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef } from "react";
 import { PlaybackContext, shownTime } from "./PlaybackContext";
+import { applyPrefs, useVideoPrefs, videoPrefs, wrapTo } from "./prefs";
 
 type Props = {
   id: string;
@@ -19,6 +20,11 @@ export function VideoLayer({ id, play, poster, still, onTime, onSize }: Props) {
   const { register } = useContext(PlaybackContext);
   const onTimeRef = useRef(onTime);
   onTimeRef.current = onTime;
+  // Speed, sound, loop and range set in the viewer or the right panel (1.1.5).
+  const prefs = useVideoPrefs(id);
+  useEffect(() => {
+    if (ref.current) applyPrefs(ref.current, prefs);
+  }, [prefs]);
 
   useEffect(() => {
     register(id, ref.current);
@@ -33,11 +39,15 @@ export function VideoLayer({ id, play, poster, still, onTime, onSize }: Props) {
     const onFrame: VideoFrameRequestCallback = (_now, meta) => {
       shownTime.set(el, meta.mediaTime);
       onTimeRef.current(meta.mediaTime, el.duration);
+      if (!el.paused) {
+        const to = wrapTo(meta.mediaTime, el.duration, videoPrefs.get(id));
+        if (to !== null) el.currentTime = to + 0.001;
+      }
       handle = el.requestVideoFrameCallback(onFrame);
     };
     handle = el.requestVideoFrameCallback(onFrame);
     return () => el.cancelVideoFrameCallback(handle);
-  }, [play]);
+  }, [play, id]);
 
   useEffect(() => {
     const el = ref.current;

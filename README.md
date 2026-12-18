@@ -4,13 +4,18 @@ A macOS app for collecting motion-design references on an infinite canvas. You p
 
 ![A Tastenote board: videos, pictures, a link and a note on a dotted canvas. One video is selected, and the panel on the right shows the pin that says what to take from it.](docs/images/board.png)
 
-- **Cards:** videos (with frame scrubbing), sound, images, PSD and AI files (previewed through Quick Look), links, sticky notes, text, shapes, pen strokes, emoji and comments, joined with arrows and grouped in frames.
+- **Cards:** videos (with frame scrubbing), sound, images, PSD and AI files (previewed through Quick Look), links, sticky notes, text, shapes, pen strokes and comments, joined with arrows and grouped in frames.
+- **Video view:** double-click a video card, or press Video view, to watch it large. Step one frame with `,` and `.` (ten with ⇧), play at 0.25×, 0.5×, 1× or 2×, loop it, set a range to loop with `[` and `]`, and turn its sound on. The card's pins sit on the timeline. Speed, loop and sound are also in the right panel, and last until you quit.
+- **Shapes and text:** eight shape forms (rectangle, ellipse, diamond, triangle, hexagon, star, arrow, speech bubble) with no fill, a tint or a solid fill. Notes, text and shapes take a text size up to XL, bold, italic, underline, alignment and a sans, serif, mono or hand font.
+- **Colors:** every color row takes any color by the color picker or a hex code. Colors you add stay in a palette shared by all rows (right-click one to remove it), and "Take colors into the palette" adds a picture's main colors.
+- **Properties:** the right panel places and sizes an item by number, locks it so it cannot be moved, resized or deleted, aligns and spreads several items, and flips a picture or video or shows it in black and white.
+- **Export:** right-click a card for Show in Finder, or Export as… to save its file anywhere as it is or converted: pictures to PNG, JPEG or TIFF, video to MP4, MOV, GIF or its sound, sound to MP3, M4A or WAV. Video and sound conversion uses your own ffmpeg.
 - **Web pages:** a link you add opens on the board as the page itself: scroll it, type in it, drag its corner to resize it, set it to a phone, pad or PC size in the right panel, or fill the window with it. A YouTube, Shorts, Vimeo, TikTok or Instagram reel link shows only its video; the right panel switches it to the whole page. Drag a link out of it to open that page beside it, joined with an arrow. Double-click a page's name to browse it in the side panel, where each page you open becomes a card too (⋯ turns that off), and save one as PDF and as text. Links from before stay pictures of their page until you turn on "Live web preview" in the right panel. At most ten pages run at once; the others wait as pictures.
 - **Logins:** sign in on the page itself, or choose Tastenote → Import Logins from Chrome… and pick the sites. Their cookies are copied once into Tastenote's own storage on this Mac. Passwords are not read, and Chrome is not changed. "Clear browsing data…" in the side panel's ⋯ menu signs you out of every site.
 - **Save media:** save the video or the sound of a web page onto the board, as mp4, mov, mp3, m4a, wav or the original format. It uses your own [yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg (`brew install yt-dlp ffmpeg`); Tastenote does not bundle, install or update them. No DRM, no paywalls, no sign-ins, no browser cookies. **Following each site's terms and the rights in what you save is your responsibility.** Some sites, YouTube among them, forbid downloading without permission.
 - **Sound:** mp3, m4a, wav, aac, aiff and flac files, your own or saved ones, are cards you can play.
 - **Steal / Skip pins:** pick the Pin tool (I), click a spot of a picture or a video frame, say what to take or avoid, press Enter. A card can hold many, or one for the whole card.
-- **Inbox:** files dropped into the iCloud Drive folder `Tastenote Inbox` show up on the canvas, ready to place. [docs/ios-shortcut.md](docs/ios-shortcut.md) builds an iPhone share-sheet shortcut that sends there (written in Korean).
+- **Inbox:** files dropped into the iCloud Drive folder `Tastenote Inbox` show up on the canvas, ready to place. Inbox in the left panel lists them: click one to place it, or use its menu to place all, show a file in Finder or move it to the Trash. [docs/ios-shortcut.md](docs/ios-shortcut.md) builds an iPhone share-sheet shortcut that sends there (written in Korean).
 - **Plain files:** everything is saved under `~/Assets/References/<board>/`. The original files stay as they are. Each one gets a `.md` beside it with its pins and source, and the board layout goes in `board.json`.
 - **Comments:** threads on a card or a spot. You and Claude can both answer; only you resolve.
 - **History:** turn it on from the History button to see who changed a board and when, look at an older version, and restore the board or one item. It is a local git repository in your references folder that holds text and layout only, and is never pushed. It needs git (Xcode Command Line Tools or Homebrew).
@@ -62,6 +67,7 @@ npm test               # unit tests
 | Frame the selection | ⌥⌘G |
 | Paste, select all, zoom to fit | right-click empty canvas |
 | Tidy up the selection | right-click it, or its ⋯ menu |
+| Video view | double-click a video card; in it `,` `.` one frame (⇧ ten), Space play, `-` `=` speed, `L` loop, `[` `]` range, `\` clear the range, `M` sound, Esc close |
 
 ## Contributing
 

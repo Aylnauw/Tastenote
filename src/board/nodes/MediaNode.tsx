@@ -29,7 +29,7 @@ export function MediaNode(props: NodeProps<Node<MediaData, "media">>) {
   return isLivePage(props.data) ? <LiveNode {...props} /> : <MediaCard {...props} />;
 }
 
-function MediaCard({ id, data, selected }: NodeProps<Node<MediaData, "media">>) {
+function MediaCard({ id, data, selected, draggable }: NodeProps<Node<MediaData, "media">>) {
   const [failed, setFailed] = useState(false);
   const { w, h } = thumbSize(data);
   // A YouTube card plays where it is. Its site is asked for nothing until Play is pressed.
@@ -45,7 +45,7 @@ function MediaCard({ id, data, selected }: NodeProps<Node<MediaData, "media">>) 
   // A sound card has its own body and line, takes no pins and keeps its shape.
   const audio = data.kind === "Audio";
   const hasScrub = !audio && !!selected && !!data.play && !data.missing && !copying;
-  const cls = ["card", `kind-${data.kind.toLowerCase()}`, isLink ? "card-link" : "", bare ? "is-bare" : "", copying ? "is-copying" : "", selected ? "is-selected" : "", hasScrub ? "has-scrub" : ""]
+  const cls = ["card", data.flip && !audio && "is-flip", data.gray && !audio && "is-gray", `kind-${data.kind.toLowerCase()}`, isLink ? "card-link" : "", bare ? "is-bare" : "", copying ? "is-copying" : "", selected ? "is-selected" : "", hasScrub ? "has-scrub" : ""]
     .filter(Boolean)
     .join(" ");
   const showHandles = useShowHandles(selected);
@@ -196,7 +196,7 @@ function MediaCard({ id, data, selected }: NodeProps<Node<MediaData, "media">>) 
         </div>
       </div>
       {/* Own corner handles on the image box: React Flow's node box would include the link footer. */}
-      {selected && !copying && !audio && (
+      {selected && !copying && !audio && draggable !== false && (
         <div className={bare ? "resize-box is-bare" : "resize-box"} style={bare ? undefined : { width: w, height: h }}>
           {CORNERS.map((c) => (
             <span key={c} className={`h h-${c} nodrag nopan`} onPointerDown={(e) => startResize(e, c)} />

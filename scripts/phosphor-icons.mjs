@@ -12,6 +12,10 @@ const ICONS = {
   graph: "graph", similar: "images-square", full: "corners-out", beside: "square-split-horizontal", idea: "lightbulb", lines: "text-align-left", copy: "copy", grab: "camera", link: "link",
   inbox: "tray", pin: "push-pin", trash: "trash", video: "film-strip", audio: "waveform", image: "image", file: "file-text", folder: "folder", lock: "lock-simple",
   reload: "arrow-clockwise", out: "arrow-square-out", camera: "camera", screen: "monitor", board: "squares-four", play: "play", pause: "pause",
+  bold: "text-b", italic: "text-italic", under: "text-underline", alignC: "text-align-center", alignR: "text-align-right", unlock: "lock-simple-open",
+  edgeL: "align-left", edgeC: "align-center-horizontal", edgeR: "align-right", edgeT: "align-top", edgeM: "align-center-vertical", edgeB: "align-bottom",
+  spreadX: "arrows-out-line-horizontal", spreadY: "arrows-out-line-vertical", flip: "flip-horizontal", gray: "drop-half", speed: "gauge", loop: "repeat",
+  sound: "speaker-high", mute: "speaker-slash", stepBack: "skip-back", stepFwd: "skip-forward",
 };
 /** Drawn by the stylesheet as masks, in the editor's lists. */
 const MASKS = ["file", "lines", "plus", "image", "link", "video", "audio"];

@@ -1,4 +1,4 @@
-export type Tool = "select" | "hand" | "text" | "frame" | "memo" | "pen" | "connector" | "shape" | "emoji" | "comment" | "pin";
+export type Tool = "select" | "hand" | "text" | "frame" | "memo" | "pen" | "connector" | "shape" | "comment" | "pin";
 export type UiState = { tool: Tool; leftOpen: boolean; rightOpen: boolean };
 export const initialUi: UiState = { tool: "select", leftOpen: true, rightOpen: true };
 
@@ -81,10 +81,10 @@ export function isDeleteKey(e: KeyLike): boolean {
 }
 
 const TOOL_BY_CODE: Record<string, Tool> = {
-  KeyV: "select", KeyH: "hand", KeyT: "text", KeyF: "frame", KeyN: "memo", KeyP: "pen", KeyL: "connector", KeyS: "memo", KeyR: "shape", KeyE: "emoji", KeyC: "comment", KeyI: "pin",
+  KeyV: "select", KeyH: "hand", KeyT: "text", KeyF: "frame", KeyN: "memo", KeyP: "pen", KeyL: "connector", KeyS: "memo", KeyR: "shape", KeyC: "comment", KeyI: "pin",
 };
 const TOOL_BY_KEY: Record<string, Tool> = {
-  v: "select", h: "hand", t: "text", f: "frame", n: "memo", p: "pen", l: "connector", s: "memo", r: "shape", e: "emoji", c: "comment", i: "pin",
+  v: "select", h: "hand", t: "text", f: "frame", n: "memo", p: "pen", l: "connector", s: "memo", r: "shape", c: "comment", i: "pin",
 };
 
 export function keyToTool(e: KeyLike): Tool | null {
@@ -116,7 +116,6 @@ export function canvasProps(tool: Tool) {
     case "memo":
     case "text":
     case "shape":
-    case "emoji":
     case "pen":
     case "comment":
     case "pin":

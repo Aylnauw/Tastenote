@@ -604,6 +604,54 @@ fn take_with(inbox: &Path, root: &Path, board: &str, id: &str, today: &str, writ
     Ok(Taken { file, md: md_name, size })
 }
 
+/// The files an Inbox item is made of (1.1.5): an iCloud item and its md, or a board's loose file and its md.
+/// `from` is "icloud" or "board". Nothing outside the Inbox folder or the board folder.
+pub fn item_paths(inbox: Option<&Path>, root: &Path, from: &str, board: &str, id: &str) -> Result<Vec<PathBuf>, String> {
+    single_name(id)?;
+    match from {
+        "icloud" => {
+            let inbox = inbox.ok_or("no iCloud Drive")?;
+            let item = scan(inbox)?.into_iter().find(|it| it.id == id).ok_or_else(|| format!("not in the inbox: {id:?}"))?;
+            let mut out = vec![inbox.join(id)];
+            if let Some(md) = item.md {
+                out.push(inbox.join(md));
+            }
+            Ok(out)
+        }
+        "board" => {
+            let dir = board_dir(root, board)?;
+            let file = dir.join(id);
+            if !file.is_file() {
+                return Err(format!("not in the board: {id:?}"));
+            }
+            let md = dir.join(format!("{id}.md"));
+            Ok(if md.is_file() && !id.ends_with(".md") { vec![file, md] } else { vec![file] })
+        }
+        _ => Err("unknown place".into()),
+    }
+}
+
+/// Moves an Inbox item (and its md) to the Trash, where Finder can put it back.
+#[tauri::command(async)]
+pub fn inbox_trash(from: String, board: String, id: String) -> Result<(), String> {
+    let root = root_path()?;
+    let inbox = if from == "icloud" { Some(inbox_dir()?) } else { None };
+    for p in item_paths(inbox.as_deref(), &root, &from, &board, &id)? {
+        crate::store::move_to_trash(&p)?;
+    }
+    let _ = fs::remove_file(root.join(THUMBS).join(format!("{id}.png")));
+    Ok(())
+}
+
+/// Where an Inbox item is on disk, for Show in Finder; with no `id`, the iCloud Inbox folder itself.
+#[tauri::command(async)]
+pub fn inbox_path(from: String, board: String, id: Option<String>) -> Result<String, String> {
+    let Some(id) = id else { return Ok(inbox_dir()?.to_string_lossy().into_owned()) };
+    let inbox = if from == "icloud" { Some(inbox_dir()?) } else { None };
+    let paths = item_paths(inbox.as_deref(), &root_path()?, &from, &board, &id)?;
+    Ok(paths[0].to_string_lossy().into_owned())
+}
+
 #[tauri::command(async)]
 pub fn inbox_list() -> Result<Vec<InboxEntry>, String> {
     list_in(&inbox_dir()?, &root_path()?.join(THUMBS))
@@ -620,6 +668,21 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn item_paths_stay_inside_and_take_the_md() {
+        let root = temp("paths-root");
+        let board = root.join("B");
+        fs::create_dir_all(&board).unwrap();
+        fs::write(board.join("a.png"), b"x").unwrap();
+        fs::write(board.join("a.png.md"), b"---\n---\n").unwrap();
+        let got = item_paths(None, &root, "board", "B", "a.png").unwrap();
+        assert_eq!(got, vec![board.join("a.png"), board.join("a.png.md")]);
+        assert!(item_paths(None, &root, "board", "B", "../x").is_err());
+        assert!(item_paths(None, &root, "board", "B", "none.png").is_err());
+        assert!(item_paths(None, &root, "elsewhere", "B", "a.png").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     fn temp(tag: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!("tastenote-inbox-{}-{}", tag, std::process::id()));

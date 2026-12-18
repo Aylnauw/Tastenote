@@ -1,4 +1,5 @@
 import type { Edge } from "@xyflow/react";
+import { isHex } from "./color";
 import { ARROW_DASHES, ARROW_PATHS, INK_COLORS, STROKE_WIDTHS, type ArrowLook, type ArrowStyle } from "../types";
 
 const DEFAULTS: ArrowLook = { path: "curved", color: "white", weight: "thin", dash: "solid" };
@@ -7,7 +8,7 @@ const KEYS = Object.keys(DEFAULTS) as (keyof ArrowLook)[];
 
 /** Style fields read from stored data; anything unknown or default is dropped. */
 export function readArrowStyle(raw: Record<string, unknown> | undefined): ArrowStyle {
-  const known = KEYS.filter((k) => raw?.[k] !== DEFAULTS[k] && (VALUES[k] as readonly unknown[]).includes(raw?.[k]));
+  const known = KEYS.filter((k) => raw?.[k] !== DEFAULTS[k] && ((VALUES[k] as readonly unknown[]).includes(raw?.[k]) || (k === "color" && isHex(raw?.[k]))));
   return Object.fromEntries(known.map((k) => [k, raw![k]]));
 }
 

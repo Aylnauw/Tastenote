@@ -90,4 +90,4 @@ button:not(:disabled):active { scale: var(--pressed); }
 button > .ic { transition: scale var(--dur-press) var(--ease); }
 button:not(:disabled):active > .ic { scale: var(--pressed-icon); }
 /* Opened from the keyboard or as a context menu: there at once (openedBy.ts). */
-:is([data-by="key"], [data-by="menu"]) :is(.ly-menu, .mcp-pop, .hist, .emoji-pick, .dialog, .dialog-scrim, .sm) { animation-duration: 0s; }
+:is([data-by="key"], [data-by="menu"]) :is(.ly-menu, .mcp-pop, .hist, .shape-pick, .dialog, .dialog-scrim, .sm) { animation-duration: 0s; }

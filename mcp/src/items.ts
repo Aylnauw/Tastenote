@@ -213,7 +213,7 @@ export function addItems(s: BoardState, items: AddItem[], mark: ClaudeMark, toda
         const base = { text: it.text, author: "Claude", claude: mark };
         node = { ...at, id, type: "memo", width: auto.w, height: it.h ?? auto.h, data: it.type === "note" ? (it.color && it.color !== "blue" ? { ...base, color: it.color } : base) : { ...base, look: it.type } };
         if (it.type !== "note") {
-          node = setStyle([node], id, { ink: it.color, ...(it.type === "text" ? { size: it.size } : { width: it.line }) })[0];
+          node = setStyle([node], id, { ink: it.color, ...(it.type === "text" ? { size: it.size } : { width: it.line, form: it.form, fill: it.fill }) })[0];
         }
       }
       const size = node.type === "media" ? { w: node.data.tw, h: Math.round(node.data.tw * node.data.ar) } : node.type === "page" ? PAGE_SIZE : { w: node.width!, h: node.height! };
@@ -300,8 +300,9 @@ export function updateItems(s: BoardState, items: UpdateItem[], mark: ClaudeMark
     if (it.line !== undefined) only(look === "shape" || look === "ink", "line");
     if (it.color !== undefined) {
       only(look === "note" || look === "text" || look === "shape" || look === "ink", "color");
-      if (look === "note" && !(MEMO_COLORS as readonly string[]).includes(it.color)) throw bad(i, `a note is ${MEMO_COLORS.join(", ")}`);
-      if (look !== "note" && !(INK_COLORS as readonly string[]).includes(it.color)) throw bad(i, `text, a shape or a stroke is ${INK_COLORS.join(", ")}`);
+      const custom = /^#[0-9A-F]{6}$/.test(it.color);
+      if (look === "note" && !custom && !(MEMO_COLORS as readonly string[]).includes(it.color)) throw bad(i, `a note is ${MEMO_COLORS.join(", ")}`);
+      if (look !== "note" && !custom && !(INK_COLORS as readonly string[]).includes(it.color)) throw bad(i, `text, a shape or a stroke is ${INK_COLORS.join(", ")}`);
     }
 
     const [a, b] = [unitsOf(was), unitsOf(now.get(it.id)!)];

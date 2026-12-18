@@ -2,6 +2,10 @@ fn main() {
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "refs_root",
+            "export_pick",
+            "inbox_trash",
+            "inbox_path",
+            "export_write",
             "list_dir",
             "read_text",
             "write_text",

@@ -2,6 +2,7 @@ import type { Node } from "@xyflow/react";
 import type { ClaudeMark } from "../store/changes";
 import type { Pin } from "../store/pins";
 import type { VideoInfo } from "../video/mp4";
+import type { Hex } from "./model/color";
 
 export type Verdict = "like" | "dislike" | null;
 
@@ -51,6 +52,10 @@ export type MediaData = Marked & {
   live?: true;
   /** A living video link shown as its site's whole page, not as the video alone. */
   whole?: true;
+  /** Shown mirrored left to right (1.1.5); the file is not changed. */
+  flip?: true;
+  /** Shown in black and white, to judge values (1.1.5); the file is not changed. */
+  gray?: true;
   verdict: Verdict;
   reason?: string;
   source?: string;
@@ -75,15 +80,48 @@ export const ARROW_PATHS: ArrowPath[] = ["curved", "elbow", "straight"];
 export type ArrowDash = "solid" | "dashed" | "dotted";
 export const ARROW_DASHES: ArrowDash[] = ["solid", "dashed", "dotted"];
 /** An arrow's whole look, defaults included. Its line is thin when `weight` is absent. */
-export type ArrowLook = { path: ArrowPath; color: InkColor; weight: StrokeWidth; dash: ArrowDash };
+export type ArrowLook = { path: ArrowPath; color: InkColor | Hex; weight: StrokeWidth; dash: ArrowDash };
 /** An arrow's look as stored: defaults are left out. */
 export type ArrowStyle = Partial<ArrowLook>;
 /** Type size of a text item; medium when absent. */
-export type TextSize = "small" | "medium" | "large";
-export const TEXT_SIZES: TextSize[] = ["small", "medium", "large"];
+export type TextSize = "small" | "medium" | "large" | "xlarge";
+export const TEXT_SIZES: TextSize[] = ["small", "medium", "large", "xlarge"];
+/** The outline of a shape (1.1.5); a rounded box when absent. */
+export type ShapeForm = "rect" | "ellipse" | "diamond" | "triangle" | "hexagon" | "star" | "arrow" | "bubble";
+export const SHAPE_FORMS: ShapeForm[] = ["rect", "ellipse", "diamond", "triangle", "hexagon", "star", "arrow", "bubble"];
+/** Inside a shape: empty when absent, a light tint of its color, or its color in full. */
+export type ShapeFill = "none" | "tint" | "solid";
+export const SHAPE_FILLS: ShapeFill[] = ["none", "tint", "solid"];
+/** Where the words of a note, text or shape line up; their look's own when absent. */
+export type TextAlign = "left" | "center" | "right";
+export const TEXT_ALIGNS: TextAlign[] = ["left", "center", "right"];
+/** Typeface; the app's sans when absent. */
+export type TextFont = "sans" | "serif" | "mono" | "hand";
+export const TEXT_FONTS: TextFont[] = ["sans", "serif", "mono", "hand"];
 /** Style fields as stored: defaults are left out. */
-export type ItemStyle = { ink?: Exclude<InkColor, "white">; width?: Exclude<StrokeWidth, "medium">; size?: Exclude<TextSize, "medium"> };
-export type MemoData = { text: string; author: string; look?: MemoLook; color?: Exclude<MemoColor, "blue">; fresh?: true } & ItemStyle & Marked;
+export type ItemStyle = {
+  ink?: Exclude<InkColor, "white"> | Hex;
+  width?: Exclude<StrokeWidth, "medium">;
+  size?: Exclude<TextSize, "medium">;
+  form?: Exclude<ShapeForm, "rect">;
+  fill?: Exclude<ShapeFill, "none">;
+  bold?: true;
+  italic?: true;
+  under?: true;
+  align?: TextAlign;
+  font?: Exclude<TextFont, "sans">;
+};
+export type StyleKey = keyof ItemStyle;
+/** The style fields each kind of item keeps. */
+export const STYLE_KEYS: Record<"note" | "text" | "shape" | "ink", StyleKey[]> = {
+  note: ["size", "bold", "italic", "under", "align", "font"],
+  text: ["ink", "size", "bold", "italic", "under", "align", "font"],
+  shape: ["ink", "width", "size", "form", "fill", "bold", "italic", "under", "align", "font"],
+  ink: ["ink", "width"],
+};
+export type MemoData = { text: string; author: string; look?: MemoLook; color?: Exclude<MemoColor, "blue"> | Hex; fresh?: true } & ItemStyle & Marked;
+/** The style keys of a memo of this look; an emoji keeps none. */
+export const styleKeysOf = (look: MemoLook | undefined): StyleKey[] => (look === "emoji" ? [] : STYLE_KEYS[look ?? "note"]);
 export type FrameData = { title: string } & Marked;
 /** A pen stroke: points as x,y pairs inside a vw×vh box at the node's position; the node's size scales it. */
 export type InkData = { points: number[]; vw: number; vh: number } & Pick<ItemStyle, "ink" | "width"> & Marked;

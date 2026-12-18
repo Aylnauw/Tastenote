@@ -6,9 +6,10 @@ import { FRONT_KEYS, knownKeyOf, parseMd, stringifyMd, titleLine, type Front } f
 import { type ClaudeMark, readMark } from "./changes";
 import { isObj } from "./merge";
 import { mergePins, samePins } from "./pins";
-import { type ArrowStyle, type BoardNode, type CommentData, type Reply, type FrameData, type InboxItem, type InkData, type ItemStyle, type MediaData, MEMO_COLORS, type MemoColor, type MemoData } from "../board/types";
+import { type ArrowStyle, type BoardNode, type CommentData, type Reply, type FrameData, type InboxItem, type InkData, type ItemStyle, type MediaData, MEMO_COLORS, type MemoColor, type MemoData, styleKeysOf } from "../board/types";
 import { readArrowStyle } from "../board/model/arrowStyle";
 import { readStyle } from "../board/model/edit";
+import { type Hex, isHex } from "../board/model/color";
 import { accessOf } from "./wiki";
 import { savedFor } from "./savedFiles";
 
@@ -18,8 +19,9 @@ export { parseMd, stringifyMd, type Front };
 // added, pins + free notes) and board.json (layout, memos, comments, frames, edges).
 
 type Pos = { x: number; y: number };
-type FileMemoData = { text: string; author: string; look?: "text" | "shape" | "emoji"; color?: Exclude<MemoColor, "blue"> } & ItemStyle;
-type FileBase = { id: string; position: Pos; width?: number; height?: number; parentId?: string; claude?: ClaudeMark };
+type FileMemoData = { text: string; author: string; look?: "text" | "shape" | "emoji"; color?: Exclude<MemoColor, "blue"> | Hex } & ItemStyle;
+/** `locked`: cannot be moved, resized or deleted by a press (1.1.5); on screen the node is not draggable nor deletable. */
+type FileBase = { id: string; position: Pos; width?: number; height?: number; parentId?: string; locked?: true; claude?: ClaudeMark };
 export type FileMedia = FileBase & {
   type: "media";
   file: string;
@@ -29,6 +31,9 @@ export type FileMedia = FileBase & {
   frame?: string;
   live?: true;
   whole?: true;
+  /** Shown mirrored, or in black and white (1.1.5). */
+  flip?: true;
+  gray?: true;
 };
 export type FileNode =
   | FileMedia
@@ -118,6 +123,7 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
     if (n.width !== undefined) base.width = n.width;
     if (n.height !== undefined) base.height = n.height;
     if (n.parentId) base.parentId = n.parentId;
+    if (n.draggable === false) base.locked = true;
     switch (n.type) {
       case "media": {
         const d = n.data;
@@ -126,6 +132,8 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
         if (d.frame) f.frame = d.frame;
         if (d.live) f.live = true;
         if (d.live && d.whole) f.whole = true;
+        if (d.flip) f.flip = true;
+        if (d.gray) f.gray = true;
         out.push(f);
         const name = mdName(d);
         // Two cards on one original share its md: the first card that changed it since it was read speaks for it, else the first.
@@ -143,12 +151,9 @@ export function toFiles(nodes: BoardNode[], edges: Edge[]): { board: BoardFile; 
       {
         const d = n.data;
         const data: FileMemoData = { text: d.text, author: d.author };
-        if (d.look) {
-          data.look = d.look;
-          if (d.ink) data.ink = d.ink;
-          if (d.look === "shape" && d.width) data.width = d.width;
-          if (d.look === "text" && d.size) data.size = d.size;
-        } else if (d.color) data.color = d.color;
+        if (d.look) data.look = d.look;
+        else if (d.color) data.color = d.color;
+        Object.assign(data, readStyle(d, styleKeysOf(d.look)));
         out.push({ ...base, type: "memo", data });
       }
         break;
@@ -313,13 +318,14 @@ type Card = (file: string, thumb?: string) => MediaData;
 function readNode(raw: unknown, card: Card): BoardNode | null {
   if (!isObj(raw) || typeof raw.id !== "string" || raw.id === "") return null;
   const pos = isObj(raw.position) ? raw.position : {};
-  const base: { id: string; position: Pos; width?: number; height?: number; parentId?: string } = {
+  const base: { id: string; position: Pos; width?: number; height?: number; parentId?: string; draggable?: false; deletable?: false } = {
     id: raw.id,
     position: { x: num(pos.x, 0), y: num(pos.y, 0) },
   };
   if (isNum(raw.width)) base.width = raw.width;
   if (isNum(raw.height)) base.height = raw.height;
   if (typeof raw.parentId === "string" && raw.parentId !== "") base.parentId = raw.parentId;
+  if (raw.locked === true) Object.assign(base, { draggable: false, deletable: false });
   const data = isObj(raw.data) ? raw.data : {};
   switch (raw.type) {
     case "media": {
@@ -332,14 +338,15 @@ function readNode(raw: unknown, card: Card): BoardNode | null {
       if (typeof raw.frame === "string" && raw.frame !== "") d.frame = raw.frame;
       if (raw.live === true && d.kind === "Link") d.live = true;
       if (d.live && raw.whole === true) d.whole = true;
+      if (raw.flip === true) d.flip = true;
+      if (raw.gray === true) d.gray = true;
       return { ...base, type: "media", data: d };
     }
     case "memo": {
       const d: MemoData = { text: str(data.text), author: str(data.author) };
-      if (data.look === "text" || data.look === "shape" || data.look === "emoji") {
-        d.look = data.look;
-        Object.assign(d, readStyle(data, data.look === "shape" ? ["ink", "width"] : data.look === "text" ? ["ink", "size"] : []));
-      } else if (data.color !== "blue" && MEMO_COLORS.includes(data.color as MemoColor)) d.color = data.color as FileMemoData["color"];
+      if (data.look === "text" || data.look === "shape" || data.look === "emoji") d.look = data.look;
+      Object.assign(d, readStyle(data, styleKeysOf(d.look)));
+      if (!d.look && ((data.color !== "blue" && MEMO_COLORS.includes(data.color as MemoColor)) || isHex(data.color))) d.color = data.color as FileMemoData["color"];
       return { ...base, type: "memo", data: d };
     }
     case "comment": {

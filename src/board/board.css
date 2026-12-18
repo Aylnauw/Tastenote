@@ -46,6 +46,9 @@ aside.left { width: var(--left-w, 248px); flex: none; padding: 12px 10px; displa
 .card-body { position: relative; }
 .thumb { position: relative; overflow: hidden; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Flip and black and white (1.1.5): only the picture, the video and their pins, never the badges over them. */
+.card.is-flip .thumb > img, .card.is-flip .thumb > .video-layer, .card.is-flip .pin-layer { transform: scaleX(-1); }
+.card.is-gray .thumb > img, .card.is-gray .thumb > .video-layer { filter: grayscale(1); }
 /* Original not in the board folder (MediaNode) / link waiting in the Inbox. */
 .thumb.is-missing, .thumb.is-icon { display: flex; align-items: center; justify-content: center; background: var(--field); color: var(--fg-2); }
 .thumb.is-missing .missing-label { font-size: 12px; }
@@ -200,6 +203,22 @@ aside.left { background: var(--side); border-right: 1px solid var(--line); paddi
 .card.is-pending .card-body { display: block; }
 /* Inbox: drag the thumbnail out onto the canvas; with no picture, the kind icon over one line of the name. */
 .inbox-grab { cursor: grab; touch-action: none; }
+/* Inbox in the left panel (1.1.5): its files under it; a click places one, ⋯ or right-click for the rest. */
+.ly .ly-pic { flex: none; width: 20px; height: 20px; border-radius: var(--r-s); overflow: hidden; display: grid; place-items: center; background: var(--field); color: var(--fg-3); }
+.ly .ly-pic img { width: 100%; height: 100%; }
+.ly .ly-pic .ic { width: 14px; height: 14px; }
+.ly .ly-from { flex: none; font-size: 11px; color: var(--fg-3); }
+.ly.ly-inbox .ly-main { cursor: pointer; }
+.nav-row { position: relative; display: flex; align-items: center; }
+.nav-row .nav-btn { flex: 1; min-width: 0; }
+.nav-row .nav-btn kbd { margin-right: 24px; }
+.nav-more { position: absolute; right: 6px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-s); color: var(--fg-2); opacity: 0; }
+.nav-more .ic { width: 16px; height: 16px; }
+.nav-row:hover .nav-more:not(:disabled), .nav-row:focus-within .nav-more:not(:disabled) { opacity: 1; }
+.nav-more:hover { background: var(--row-sel); }
+.nav-more:focus-visible { opacity: 1; outline: 2px solid var(--blue); outline-offset: -2px; }
+.nav-inbox { max-height: min(240px, 32vh); overflow-y: auto; margin: 2px 0 4px; }
+.nav-empty { padding: 6px 10px 8px 36px; font-size: 12px; line-height: 1.4; color: var(--fg-3); }
 .thumb.is-icon:has(.thumb-name) { flex-direction: column; gap: 6px; }
 .thumb-name { max-width: 100%; box-sizing: border-box; padding: 0 8px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inbox-ghost { position: fixed; z-index: 30; pointer-events: none; opacity: .55; cursor: grabbing; }
@@ -457,10 +476,6 @@ aside.right { background: var(--side); border-left: 1px solid var(--line); paddi
 .toolbar .tool:hover { background: var(--row-hover); }
 .toolbar .tool.is-on, .toolbar .tool.is-on:hover { background: var(--blue-bg); color: var(--blue); }
 .toolbar .sep { height: 18px; margin: 0 4px; }
-.emoji-pick { display: grid; grid-template-columns: repeat(8, 34px); gap: 2px; padding: 4px; border-radius: var(--r-l); background: var(--menu); border: 1px solid var(--menu-edge); box-shadow: var(--shadow-2); animation: appear var(--dur-pop) var(--ease); transform-origin: 50% 100%; }
-.emoji-pick button { height: 34px; border-radius: var(--r-m); font-size: 19px; line-height: 1; cursor: pointer; }
-.emoji-pick button:hover { background: var(--row-hover); }
-.emoji-pick button.is-on { background: var(--blue-bg); box-shadow: inset 0 0 0 1px var(--blue); }
 
 /* Pop-up menus (board name, Share, zoom, card More). */
 .pop-menu { min-width: 180px; max-height: min(420px, calc(100vh - 80px)); overflow-y: auto; animation: appear var(--dur-pop) var(--ease); z-index: 45; }
@@ -546,18 +561,14 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 
 /* Sliding highlight (SlideThumb): segmented controls, toolbar tool, emoji pick, memo color.
    The thumb draws the "on" fill; the buttons above it keep only their text color. */
-.ctx-seg, .toolbar-wrap .toolbar, .emoji-pick { position: relative; }
-/* .toolbar alone is absolute at left: 50%; inside the wrap it must not take that offset. */
+.ctx-seg, .toolbar-wrap .toolbar, /* .toolbar alone is absolute at left: 50%; inside the wrap it must not take that offset. */
 .toolbar-wrap .toolbar { left: auto; bottom: auto; }
 .slide-thumb { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; opacity: 0; border-radius: var(--r-s); background: var(--blue-bg);
   transition: transform var(--dur-spring) var(--spring), width var(--dur-move) var(--ease), height var(--dur-move) var(--ease), background-color var(--dur-pop) var(--ease), box-shadow var(--dur-pop) var(--ease), opacity var(--dur-pop) var(--ease); }
-.ctx-seg > button, .toolbar > span > .tool, .toolbar > .tool, .emoji-pick > button { position: relative; z-index: 1; }
-.ctx-seg { display: inline-flex; align-items: center; gap: 1px; }
+.ctx-seg > button, .toolbar > span > .tool, .toolbar > .tool, .ctx-seg { display: inline-flex; align-items: center; gap: 1px; }
 .ctx-seg > .slide-thumb { border-radius: var(--r-s); }
 .ctx .ctx-seg button.on, .ctx .ctx-seg button.on:not(:disabled):hover { background: transparent; }
 .toolbar .tool.is-on, .toolbar .tool.is-on:hover { background: transparent; }
-.emoji-pick button.is-on { background: transparent; box-shadow: none; }
-.emoji-pick > .slide-thumb { box-shadow: inset 0 0 0 1px var(--blue); }
 
 /* Memo color: swatches in the selection bar, a ring slides between them. */
 .swatches > button { min-width: 25px; padding: 0; }
@@ -606,6 +617,35 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .memo.look-shape.w-thin { border-width: 1px; } .memo.look-shape.w-thick { border-width: 4px; }
 .memo.look-text.sz-small p, .memo.look-text.sz-small .memo-edit { font-size: 15px; }
 .memo.look-text.sz-large p, .memo.look-text.sz-large .memo-edit { font-size: 28px; }
+/* Shapes (1.1.5): outlines other than a box are an SVG behind the words; fills; words kept inside. */
+.memo.look-shape[class*="form-"] { border-color: transparent; border-radius: 0; padding: var(--in-t, 12px) var(--in-x, 14px) var(--in-b, 12px); }
+.memo.look-shape > * { position: relative; }
+.memo .shape-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.shape-outline path { fill: none; stroke: var(--ink, var(--wire)); stroke-width: 2px; stroke-linejoin: round; transition: fill var(--dur-pop) var(--ease), stroke var(--dur-pop) var(--ease); }
+.memo.w-thin .shape-outline path { stroke-width: 1px; } .memo.w-thick .shape-outline path { stroke-width: 4px; }
+.memo.look-shape.fill-tint:not([class*="form-"]) { background: color-mix(in srgb, var(--ink, var(--wire)) 18%, transparent); }
+.memo.look-shape.fill-solid:not([class*="form-"]) { background: var(--ink, var(--wire)); }
+.memo.fill-tint .shape-outline path { fill: color-mix(in srgb, var(--ink, var(--wire)) 18%, transparent); }
+.memo.fill-solid .shape-outline path { fill: var(--ink, var(--wire)); }
+.memo.look-shape.on-fill, .canvas.is-light .memo.look-shape.on-fill { color: var(--paper-ink); }
+.memo.look-shape.fill-solid:not(.on-fill) { color: var(--fg); }
+
+/* Text properties (1.1.5) for notes, text and shapes. */
+.memo.t-bold p, .memo.t-bold .memo-edit { font-weight: 650; }
+.memo.t-italic p, .memo.t-italic .memo-edit { font-style: italic; }
+.memo.t-under p, .memo.t-under .memo-edit { text-decoration: underline; text-underline-offset: .14em; }
+.memo.al-left p, .memo.al-left .memo-edit { text-align: left; align-self: stretch; }
+.memo.al-center p, .memo.al-center .memo-edit { text-align: center; }
+.memo.al-right p, .memo.al-right .memo-edit { text-align: right; align-self: stretch; }
+.memo.f-serif p, .memo.f-serif .memo-edit { font-family: "New York", ui-serif, Georgia, serif; }
+.memo.f-mono p, .memo.f-mono .memo-edit { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.memo.f-hand p, .memo.f-hand .memo-edit { font-family: "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; }
+.memo.sz-small:not(.look-text) p, .memo.sz-small:not(.look-text) .memo-edit { font-size: 13px; }
+.memo.sz-large:not(.look-text) p, .memo.sz-large:not(.look-text) .memo-edit { font-size: 22px; }
+.memo.sz-xlarge:not(.look-text) p, .memo.sz-xlarge:not(.look-text) .memo-edit { font-size: 32px; line-height: 1.15; }
+.memo.look-text.sz-xlarge p, .memo.look-text.sz-xlarge .memo-edit { font-size: 44px; line-height: 1.1; }
+.form-icon { width: 18px; height: 18px; overflow: visible; }
+.form-icon path, .form-icon rect { fill: none; stroke: currentColor; stroke-width: 9; stroke-linejoin: round; }
 .ink path { stroke: var(--ink, var(--wire)); }
 .ink.w-thin path { stroke-width: 1.75; } .ink.w-thick path { stroke-width: 6; }
 .ink path { transition: stroke var(--dur-pop) var(--ease), stroke-width var(--dur-pop) var(--ease); }
@@ -617,12 +657,75 @@ button.board-name:hover, button.board-name[aria-expanded="true"] { background: v
 .style-row > button { position: relative; z-index: 1; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 .style-row > button .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--light-edge); transition: transform var(--dur-press) var(--ease); }
 .style-row > button:not(.on):hover .dot { transform: scale(1.14); }
+/* Custom colors (1.1.5): recent ones and a "+" under each color row; the "+" opens a hex field. */
+.custom-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.custom-colors > button { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.custom-colors > button .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--light-edge); transition: transform var(--dur-press) var(--ease); }
+.custom-colors > button:not(.on):hover .dot { transform: scale(1.14); }
+.custom-colors > button.on { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.custom-colors > .custom-add { color: var(--fg-2); border: 1px dashed var(--rim); }
+.custom-colors > .custom-add:hover, .custom-colors > .custom-add[aria-expanded="true"] { color: var(--fg); background: var(--row-hover); }
+.custom-colors > .custom-add svg { width: 13px; height: 13px; }
+.custom-colors > button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.hex-edit { display: flex; align-items: center; gap: 6px; margin-top: 6px; animation: appear var(--dur-pop) var(--ease); }
+.hex-edit input[type="color"] { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--rim); border-radius: var(--r-s); background: none; cursor: pointer; }
+.hex-edit input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+.hex-edit input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.hex-edit input[type="text"] { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: var(--r-s); background: var(--field); color: var(--fg); font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; border: 1px solid transparent; }
+.hex-edit input[type="text"]:focus { outline: none; border-color: var(--blue); }
+.hex-edit input[aria-invalid="true"] { border-color: var(--red); }
+.hex-apply { flex: none; height: 28px; padding: 0 10px; border-radius: var(--r-s); background: var(--field); color: var(--fg); font-size: 12px; cursor: pointer; }
+.hex-apply:hover:not(:disabled) { background: var(--row-hover); }
+.pic-colors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.pic-colors button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px; border-radius: var(--r-s); cursor: pointer; }
+.pic-colors button:hover { background: var(--row-hover); }
+.pic-colors button span { flex: none; width: 16px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--light-edge); }
+.pic-colors code { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; }
+.hex-apply.is-danger { color: var(--red); }
+.hex-apply:disabled { color: var(--fg-3, var(--fg-2)); cursor: default; }
 .style-row > .slide-thumb { background: transparent; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; position: relative; padding: 3px; border-radius: var(--r-m); background: var(--field); }
 .seg > button { position: relative; z-index: 1; height: 28px; border-radius: var(--r-s); font-size: 12.5px; color: var(--fg-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .seg > button:not(.on):hover { color: var(--fg); }
 .seg > button.on { color: var(--fg); }
 .seg > .slide-thumb { background: var(--press); }
+/* Shape and text rows (1.1.5). */
+.shape-pick { display: grid; grid-template-columns: repeat(8, 34px); gap: 2px; padding: 4px; position: relative; border-radius: var(--r-l); background: var(--menu); border: 1px solid var(--menu-edge); box-shadow: var(--shadow-2); animation: appear var(--dur-pop) var(--ease); transform-origin: 50% 100%; }
+.shape-pick button { position: relative; z-index: 1; height: 34px; border-radius: var(--r-m); display: grid; place-items: center; color: var(--fg-2); cursor: pointer; }
+.shape-pick button:hover { background: var(--row-hover); color: var(--fg); }
+.shape-pick button.is-on { color: var(--fg); }
+.shape-pick > .slide-thumb { background: var(--blue-bg); box-shadow: inset 0 0 0 1px var(--blue); border-radius: var(--r-m); }
+/* Properties (1.1.5): place and size fields, align row. */
+.geo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.num { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r-s); background: var(--field); border: 1px solid transparent; cursor: text; }
+.num:focus-within { border-color: var(--blue); }
+.num > span { flex: none; width: 10px; font-size: 11px; color: var(--fg-3); }
+.num input { flex: 1; width: 0; min-width: 0; height: 100%; border: 0; padding: 0; background: none; color: var(--fg); font: 12.5px/1 inherit; font-variant-numeric: tabular-nums; outline: none; }
+.num input:disabled { color: var(--fg-off); }
+.arrange { display: flex; align-items: center; gap: 1px; padding: 3px; border-radius: var(--r-m); background: var(--field); }
+.arrange > button { flex: 1; height: 28px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--fg-2); cursor: pointer; transition: background-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease); }
+.arrange > button:hover:not(:disabled) { color: var(--fg); background: var(--row-hover); }
+.arrange > button:active:not(:disabled) { background: var(--press); }
+.arrange > button:disabled { color: var(--fg-off); cursor: default; }
+.arrange > button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.arrange > button .ic { width: 16px; height: 16px; }
+.arrange > i { width: 1px; height: 16px; margin: 0 3px; background: var(--line); }
+.form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; position: relative; padding: 3px; border-radius: var(--r-m); background: var(--field); }
+.form-grid > button { height: 32px; border-radius: var(--r-s); display: grid; place-items: center; color: var(--fg-2); cursor: pointer; transition: background-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease); }
+.form-grid > button:hover { color: var(--fg); background: var(--row-hover); }
+.form-grid > button.on { color: var(--fg); background: var(--press); }
+.form-grid > button:focus-visible, .seg-toggles > button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.text-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg-toggles > button.on { background: var(--press); }
+.seg-toggles > button .ic { width: 16px; height: 16px; }
+.seg > button svg.ic { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.font-sample { font-size: 12.5px; }
+.font-sample.f-serif { font-family: "New York", ui-serif, Georgia, serif; }
+.font-sample.f-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.font-sample.f-hand { font-family: "Bradley Hand", "Chalkboard SE", cursive; }
+.fill-sample { width: 16px; height: 12px; border-radius: 3px; border: 1.5px solid currentColor; }
+.fill-sample.is-tint { background: color-mix(in srgb, currentColor 30%, transparent); }
+.fill-sample.is-solid { background: currentColor; }
 .seg .line { width: 16px; border-radius: 2px; background: currentColor; }
 .seg svg { width: 26px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -820,3 +923,34 @@ main[data-tool="select"] .react-flow__node-frame .frame { pointer-events: auto; 
 .canvas.is-light .live { box-shadow: 0 0 0 calc(1px / var(--live-z, 1)) var(--light-edge); }
 .canvas.is-light .live.is-selected { box-shadow: 0 0 0 calc(1.5px / var(--live-z, 1)) var(--sel); }
 .canvas.is-light .live-bar { --fg: var(--light-1); --fg-2: var(--light-2); --row-hover: var(--light-hover); }
+
+/* Video view (1.1.5): a video card large over the board. */
+.vv-scrim { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 48px 32px 32px; background: var(--black); animation: fade-in var(--dur-pop) var(--ease); }
+.vv { width: min(1280px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.vv-head { display: flex; align-items: center; gap: 12px; color: var(--fg); font-size: 13px; }
+.vv-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vv-frame { color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vv-close { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); background: var(--badge); cursor: pointer; }
+.vv-close:hover { background: var(--badge-hover); }
+.vv-stage { min-height: 0; flex: 1; display: grid; place-items: center; border-radius: var(--r-l); overflow: hidden; background: var(--black); }
+.vv-stage video { display: block; width: 100%; max-height: calc(100vh - 230px); object-fit: contain; cursor: pointer; }
+.vv-stage.is-flip video { transform: scaleX(-1); }
+.vv-stage.is-gray video { filter: grayscale(1); }
+.vv-track { position: relative; height: 24px; cursor: pointer; touch-action: none; }
+.vv-rail, .vv-fill, .vv-range { position: absolute; top: 9px; height: 6px; border-radius: 3px; }
+.vv-rail { left: 0; right: 0; background: var(--rim); }
+.vv-fill { left: 0; background: var(--fg); }
+.vv-range { top: 6px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--blue) 35%, transparent); box-shadow: inset 0 0 0 1px var(--blue); }
+.vv-head-mark { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; box-shadow: var(--shadow-1); background: var(--fg); pointer-events: none; }
+.vv-track .pin-tick { top: 2px; }
+.vv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vv-group { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-m); background: var(--menu); border: 1px solid var(--menu-edge); }
+.vv-group > button { height: 30px; min-width: 30px; padding: 0 8px; border-radius: var(--r-s); display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--fg-2); font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-press) var(--ease), color var(--dur-press) var(--ease); }
+.vv-group > button:hover { color: var(--fg); background: var(--row-hover); }
+.vv-group > button.on { color: var(--fg); background: var(--press); }
+.vv-group > button:focus-visible, .vv-close:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.vv-group > button .ic { width: 16px; height: 16px; }
+.vv-group > .vv-play { color: var(--fg); }
+.vv-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--sep); }
+.insp-thumb.is-flip img { transform: scaleX(-1); }
+.insp-thumb.is-gray img { filter: grayscale(1); }
